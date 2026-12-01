@@ -1,0 +1,452 @@
+// Brevhjälpen – app shell, views and interactions.
+import { T, LOCALES } from './i18n.js';
+import { analyze, toISO, daysBetween } from './analyzer.js';
+import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS } from './content.js';
+import { SAMPLES } from './samples.js';
+
+const VERSION = '0.1.0';
+const $ = (s, el = document) => el.querySelector(s);
+const main = $('#main');
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+// ---------- state ----------
+const store = {
+  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
+};
+const browserLang = (navigator.language || 'sv').slice(0, 2);
+const prefs = Object.assign({ lang: ['sv', 'ar', 'en'].includes(browserLang) ? browserLang : 'sv', kommun: '', big: false }, store.get('bh.prefs', {}));
+let saved = store.get('bh.saved', []);
+let current = null; // { result, text, savedId }
+let busy = null;    // { cancelled }
+
+const L = () => prefs.lang;
+const t = (k, ...a) => { const v = T[L()][k] ?? T.sv[k] ?? k; return typeof v === 'function' ? v(...a) : v; };
+const typeText = (type, lang = L()) => type[lang] || type.sv;
+const intlLocale = () => (L() === 'ar' ? 'ar-u-nu-latn' : LOCALES[L()]);
+const fmtDate = (iso, opts = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) => new Date(iso + 'T12:00:00').toLocaleDateString(intlLocale(), opts);
+const fmtMoney = (v) => new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK', minimumFractionDigits: v % 1 ? 2 : 0 }).format(v);
+const savePrefs = () => store.set('bh.prefs', prefs);
+
+function toast(msg) {
+  const el = $('#toast'); el.textContent = msg; el.classList.add('on');
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200);
+}
+
+const ICON = {
+  camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
+  image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
+  chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="chev"><path d="m9 6 6 6-6 6"/></svg>',
+  back: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
+  cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  speak: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
+  save: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
+  phone: '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
+  web: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
+  bulb: '<svg viewBox="0 0 24 24"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/></svg>',
+  book: '<svg viewBox="0 0 24 24"><path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H6a2 2 0 0 0-2 2zM4 20a2 2 0 0 0 2 2h14v-4"/></svg>',
+  mail: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6 8.5 6.5L20.5 6"/></svg>',
+  help: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6M12 17v.5"/></svg>',
+  search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  translate: '<svg viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.5 3 3 6 6 7.5M11 5c-.8 3.5-3.4 6.4-7 8M13 21l4-10 4 10M14.5 17.5h5"/></svg>',
+  check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
+};
+
+// ---------- shell ----------
+function applyLang() {
+  document.documentElement.lang = L();
+  document.documentElement.dir = L() === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.classList.toggle('big', !!prefs.big);
+  document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
+  $('#langSel').value = L();
+  $('.skip').textContent = { sv: 'Hoppa till innehållet', ar: 'انتقل إلى المحتوى', en: 'Skip to content' }[L()];
+  $('.tabs').setAttribute('aria-label', t('navMore'));
+}
+$('#langSel').addEventListener('change', (e) => { prefs.lang = e.target.value; savePrefs(); applyLang(); route(); });
+
+function setNav(key) {
+  document.querySelectorAll('[data-nav]').forEach((a) => (a.dataset.nav === key ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
+}
+function view(html, nav) {
+  stopSpeech();
+  setNav(nav);
+  main.innerHTML = html;
+  main.firstElementChild?.classList.add('fade');
+  window.scrollTo(0, 0);
+}
+function focusMain() { main.focus({ preventScroll: true }); }
+
+// ---------- home ----------
+function home() {
+  const kommun = KOMMUNER[prefs.kommun];
+  const savedHtml = saved.length ? saved.slice().reverse().map((s) => {
+    const type = typeById(s.typeId);
+    const key = s.deadline?.iso || s.meeting?.iso;
+    const dl = key ? relText(daysBetween(new Date(), new Date(key + 'T12:00:00'))) : '';
+    return `<a class="li" href="#/sparat/${esc(s.id)}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(typeText(type).title)}</span><span class="s">${esc(s.sender?.name || t('unknownSender'))}${key ? ' · ' + esc(fmtDate(key, { day: 'numeric', month: 'short' })) + ' · ' + esc(dl) : ''}</span></span>${ICON.chev}</a>`;
+  }).join('') : `<p class="muted small" style="margin:0">${t('savedEmpty')}</p>`;
+
+  view(`<div style="display:contents">
+    <span class="pilot">${t('pilot')}</span>
+    <section class="card hero" aria-labelledby="hTitle">
+      <h2 id="hTitle">${t('heroTitle')}</h2>
+      <p>${t('heroText')}</p>
+      <div class="row">
+        <button class="btn primary grow" id="btnCam" type="button">${ICON.camera}${t('takePhoto')}</button>
+        <button class="btn light grow" id="btnFile" type="button">${ICON.image}${t('pickImage')}</button>
+      </div>
+      <p class="lock">${ICON.lock}${t('privacyLine')}</p>
+    </section>
+    <p class="muted small" style="margin:-4px 4px 0">${t('tips')}</p>
+    <section class="card sec"><h2>${t('savedTitle')}</h2><div class="list">${savedHtml}</div></section>
+    <section class="card sec"><h2>${t('demoTitle')}</h2><p class="muted small" style="margin:0 0 4px">${t('demoNote')}</p>
+      <div class="list">${SAMPLES.map((s) => `<button class="li" type="button" data-sample="${s.id}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(s.label[L()])}</span></span>${ICON.chev}</button>`).join('')}</div>
+    </section>
+    <section class="sec"><h2 style="margin:4px 4px 10px">${t('toolsTitle')}</h2>
+      <div class="grid2">
+        <a class="tool" href="#/ord">${ICON.book}${t('navWords')}<span>${t('wordsIntro')}</span></a>
+        <a class="tool" href="#/typer">${ICON.mail}${t('navTypes')}<span>${t('typesIntro')}</span></a>
+      </div>
+    </section>
+    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()])}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
+  </div>`, 'home');
+  $('#btnCam').onclick = () => $('#camInput').click();
+  $('#btnFile').onclick = () => $('#fileInput').click();
+  main.querySelectorAll('[data-sample]').forEach((b) => (b.onclick = () => {
+    const s = SAMPLES.find((x) => x.id === b.dataset.sample);
+    showResult(s.text(new Date()), null);
+  }));
+}
+
+for (const id of ['#camInput', '#fileInput']) {
+  $(id).addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) scan(f); });
+}
+
+// ---------- scanning ----------
+async function scan(file) {
+  const job = { cancelled: false }; busy = job;
+  view(`<section class="card proc" aria-live="polite">
+    <div id="prev"></div>
+    <ol class="steps"><li id="s1" class="on"><span class="dot"></span>${t('stepPrep')}</li><li id="s2"><span class="dot"></span>${t('stepRead')}</li><li id="s3"><span class="dot"></span>${t('stepUnderstand')}</li></ol>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
+    <p class="muted small" id="pmsg" style="margin:0"></p>
+    <button class="btn ghost sm" id="cancel" type="button">${t('cancel')}</button>
+  </section>`, 'home');
+  $('#cancel').onclick = () => { job.cancelled = true; location.hash = '#/'; home(); };
+  const setStep = (n) => ['s1', 's2', 's3'].forEach((id, i) => { const el = $('#' + id); if (!el) return; el.className = i < n ? 'done' : i === n ? 'on' : ''; });
+  const setBar = (p) => { const b = $('.bar'); if (b) { b.firstElementChild.style.width = p + '%'; b.setAttribute('aria-valuenow', String(Math.round(p))); } };
+  try {
+    const { prepareImage, recognize } = await import('./ocr.js');
+    const canvas = await prepareImage(file);
+    if (job.cancelled) return;
+    const prev = $('#prev'); if (prev) { const thumb = canvas.cloneNode(); thumb.getContext('2d').drawImage(canvas, 0, 0); prev.appendChild(thumb); thumb.setAttribute('aria-hidden', 'true'); }
+    setStep(1); setBar(8);
+    const firstTimer = setTimeout(() => { const m = $('#pmsg'); if (m) m.textContent = t('firstLoad'); }, 1500);
+    const { text } = await recognize(canvas, (m) => {
+      if (job.cancelled) return;
+      if (m.status === 'recognizing text') setBar(20 + m.progress * 75);
+      else if (typeof m.progress === 'number') setBar(8 + m.progress * 12);
+    });
+    clearTimeout(firstTimer);
+    if (job.cancelled) return;
+    setStep(2); setBar(100);
+    if (text.replace(/\s/g, '').length < 20) throw new Error('empty');
+    await new Promise((r) => setTimeout(r, 300));
+    showResult(text, null);
+  } catch (err) {
+    if (job.cancelled) return;
+    console.error(err);
+    view(`<section class="card proc"><h2>${t('ocrFailed')}</h2><div class="actions"><button class="btn solid" id="again" type="button">${ICON.camera}${t('takePhoto')}</button><a class="btn ghost" href="#/">${t('back')}</a></div></section>`, 'home');
+    $('#again').onclick = () => $('#camInput').click();
+  } finally { if (busy === job) busy = null; }
+}
+
+// ---------- result ----------
+function typeById(id) { return LETTER_TYPES.find((x) => x.id === id) || UNKNOWN_TYPE; }
+function relText(n) { return n < 0 ? t('daysAgo', -n) : n === 0 ? t('today') : n === 1 ? t('tomorrow') : t('inDays', n); }
+
+function showResult(text, savedId) {
+  const result = analyze(text);
+  current = { result, text: result.text, savedId }; // keep only the masked text (personnummer hidden)
+  if (location.hash !== '#/resultat') history.pushState(null, '', '#/resultat');
+  renderResult();
+}
+
+function fromSaved(s) {
+  const today = new Date();
+  const keyIso = s.deadline?.iso || s.meeting?.iso;
+  const daysLeft = keyIso ? daysBetween(today, new Date(keyIso + 'T12:00:00')) : null;
+  const urgency = daysLeft == null ? 'low' : daysLeft < 0 ? 'late' : daysLeft <= 7 ? 'high' : daysLeft <= 21 ? 'medium' : 'low';
+  return { ...s, type: typeById(s.typeId), text: null, glossary: [], daysLeft, urgency, confidence: 1 };
+}
+
+function renderResult() {
+  if (!current) return home();
+  const r = current.result;
+  const tt = typeText(r.type);
+  const sv = r.type.sv;
+  const showSv = L() !== 'sv';
+  const kommun = KOMMUNER[prefs.kommun];
+  const key = r.deadline ? { iso: r.deadline.iso, label: t('lastDay') } : r.meeting ? { iso: r.meeting.iso, label: t('yourTime'), time: r.meeting.time } : null;
+
+  const due = key ? (() => {
+    const d = new Date(key.iso + 'T12:00:00');
+    const month = d.toLocaleDateString(intlLocale(), { month: 'short' }).replace('.', '');
+    const note = r.deadline?.estimated ? `<p class="note">${r.deadline.from === 'letter' ? t('estimated') : t('estimatedToday')}</p>` : '';
+    return `<div class="due ${r.urgency}" role="group" aria-label="${esc(key.label)}">
+      <div class="cal" aria-hidden="true"><small>${esc(month)}</small><b>${d.getDate()}</b></div>
+      <div><div class="lbl">${esc(key.label)}</div><div class="when">${esc(fmtDate(key.iso))}${key.time ? ` · ${t('at')} <span class="num">${esc(key.time)}</span>` : ''}</div><div class="rel">${esc(relText(r.daysLeft))}</div>${note}</div>
+    </div>`;
+  })() : '';
+
+  const rows = [];
+  const copyBtn = (v) => `<button class="btn ghost sm" type="button" data-copy="${esc(v)}" aria-label="${t('copy')} ${esc(v)}">${ICON.copy}</button>`;
+  if (r.amount) rows.push(`<div class="r"><span class="k">${t('amount')}</span><span class="v num">${esc(fmtMoney(r.amount.value))}</span>${copyBtn(String(r.amount.value).replace('.', ','))}</div>`);
+  if (r.ocr) rows.push(`<div class="r"><span class="k">${t('ocr')}</span><span class="v"><span class="num">${esc(r.ocr)}</span>${r.ocrValid ? `<span class="ok">✓ ${t('ocrOk')}</span>` : `<span class="warn">${t('ocrCheck')}</span>`}</span>${copyBtn(r.ocr)}</div>`);
+  if (r.bankgiro) rows.push(`<div class="r"><span class="k">${t('bankgiro')}</span><span class="v num">${esc(r.bankgiro)}</span>${copyBtn(r.bankgiro)}</div>`);
+  if (r.plusgiro) rows.push(`<div class="r"><span class="k">${t('plusgiro')}</span><span class="v num">${esc(r.plusgiro)}</span>${copyBtn(r.plusgiro)}</div>`);
+  if (r.meeting?.place) rows.push(`<div class="r"><span class="k">${t('place')}</span><span class="v" dir="ltr">${esc(r.meeting.place)}</span></div>`);
+  if (r.caseNumber) rows.push(`<div class="r"><span class="k">${t('caseNo')}</span><span class="v num">${esc(r.caseNumber)}</span>${copyBtn(r.caseNumber)}</div>`);
+
+  const words = r.glossary?.length ? `<section class="card"><h2>${t('hardWords')}</h2><div class="words">${r.glossary.map((g, i) => `<button class="word" type="button" aria-expanded="false" data-word="${i}">${esc(g.term)}</button>`).join('')}</div><div id="wdef" aria-live="polite"></div></section>` : '';
+
+  const senderWeb = r.sender?.web || (r.sender?.id && SENDERS.find((s) => s.id === r.sender.id)?.web);
+  const help = `<section class="card helpcard"><h2 style="margin:0">${t('help')}</h2>
+    ${kommun ? `<p class="small muted" style="margin:0">${esc(kommun.help[L()])}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}${esc(kommun.short)} · <span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div>` : ''}
+    ${senderWeb ? `<div class="actions"><a class="btn ghost sm" href="${esc(senderWeb)}" target="_blank" rel="noopener">${ICON.web}${t('senderSite')}${r.sender?.name ? ': ' + esc(r.sender.name) : ''}</a></div>` : ''}
+  </section>`;
+
+  const textCard = current.text ? `<section class="card"><details id="txt"><summary style="cursor:pointer;font-weight:600">${t('showText')}</summary>
+      <div style="margin-top:10px" class="lettertext" id="ltext">${highlight(r.text, r.glossary)}</div>
+      ${L() !== 'sv' && 'Translator' in self ? `<div class="actions" style="margin-top:10px"><button class="btn soft sm" type="button" id="trBtn">${ICON.translate}${t('translate')}</button></div><div id="trOut"></div>` : ''}
+      <p class="small muted" style="margin:14px 0 6px">${t('fixText')}</p>
+      <textarea class="edit" id="editT" aria-label="${t('showText')}" spellcheck="false">${esc(current.text)}</textarea>
+      <div class="actions" style="margin-top:8px"><button class="btn solid sm" type="button" id="reBtn">${t('reanalyze')}</button></div>
+    </details></section>` : '';
+
+  const isSaved = !!current.savedId;
+  view(`<div style="display:contents">
+    <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
+    <section class="res-head">
+      <span class="chip">${t('from')}: ${esc(r.sender?.name || t('unknownSender'))}</span>
+      <h2 tabindex="-1" id="rTitle">${esc(tt.title)}</h2>
+      ${r.type !== UNKNOWN_TYPE && r.confidence < 0.45 ? `<div class="lowconf">${ICON.help.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}${t('lowConfidence')}</div>` : ''}
+    </section>
+    ${due}
+    <div class="actbar">
+      ${key ? `<button class="btn solid wide" type="button" id="calBtn">${ICON.cal}${t('calendar')}</button>` : ''}
+      <button class="btn soft" type="button" id="spkBtn" aria-pressed="false">${ICON.speak}<span>${t('listen')}</span></button>
+      <button class="btn soft" type="button" id="saveBtn" ${isSaved ? 'disabled' : ''}>${ICON.save}${isSaved ? t('saved') : t('save')}</button>
+    </div>
+    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${esc(tt.what)}</p>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(sv.what)}</p></details>` : ''}
+    </section>
+    <section class="card"><h2>${t('todo')}</h2>
+      <ol class="todo">${tt.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
+      <div class="tip">${ICON.bulb}<span>${esc(tt.tip)}</span></div>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${sv.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}
+    </section>
+    ${rows.length ? `<section class="card"><h2>${t('details')}</h2><div class="kv">${rows.join('')}</div></section>` : ''}
+    ${words}
+    ${help}
+    ${textCard}
+    <p class="disc">${t('disclaimer')}</p>
+  </div>`, '');
+
+  $('#rTitle').focus({ preventScroll: true });
+  $('#backBtn').onclick = () => { location.hash = '#/'; };
+  main.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => {
+    try { await navigator.clipboard.writeText(b.dataset.copy); toast(t('copied')); } catch { toast(b.dataset.copy); }
+  }));
+  main.querySelectorAll('[data-word]').forEach((b) => (b.onclick = () => {
+    const g = r.glossary[+b.dataset.word];
+    const open = b.getAttribute('aria-expanded') === 'true';
+    main.querySelectorAll('[data-word]').forEach((x) => x.setAttribute('aria-expanded', 'false'));
+    $('#wdef').innerHTML = open ? '' : `<div class="worddef"><b lang="sv">${esc(g.term)}</b>${esc(g[L()])}${L() !== 'sv' ? `<div class="small muted" lang="sv" dir="ltr" style="margin-top:4px">${esc(g.sv)}</div>` : ''}</div>`;
+    b.setAttribute('aria-expanded', String(!open));
+  }));
+  if (key) $('#calBtn').onclick = () => addToCalendar(r, tt, key);
+  $('#spkBtn').onclick = (e) => speak(e.currentTarget, r, tt, key);
+  $('#saveBtn').onclick = (e) => { saveCurrent(); e.currentTarget.disabled = true; e.currentTarget.innerHTML = ICON.save + t('saved'); toast(t('saved')); };
+  if ($('#reBtn')) $('#reBtn').onclick = () => { const res = analyze($('#editT').value); current = { result: res, text: res.text, savedId: null }; renderResult(); };
+  if ($('#trBtn')) $('#trBtn').onclick = () => translateText(r.text);
+}
+
+function highlight(text, glossary) {
+  let html = esc(text);
+  const terms = (glossary || []).map((g) => g.term).sort((a, b) => b.length - a.length);
+  if (!terms.length) return html;
+  const re = new RegExp(`(${terms.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  return html.replace(re, '<mark>$1</mark>');
+}
+
+function saveCurrent() {
+  const r = current.result;
+  const id = Date.now().toString(36);
+  saved.push({
+    id, at: toISO(new Date()), typeId: r.type.id, sender: r.sender,
+    deadline: r.deadline ? { iso: r.deadline.iso, estimated: r.deadline.estimated, from: r.deadline.from } : null,
+    meeting: r.meeting ? { iso: r.meeting.iso, time: r.meeting.time, place: r.meeting.place } : null,
+    amount: r.amount ? { value: r.amount.value } : null, ocr: r.ocr, ocrValid: r.ocrValid, bankgiro: r.bankgiro, plusgiro: r.plusgiro, caseNumber: r.caseNumber,
+  });
+  saved = saved.slice(-50);
+  store.set('bh.saved', saved);
+  current.savedId = id;
+}
+
+// ---------- calendar (.ics) ----------
+function addToCalendar(r, tt, key) {
+  const icsEsc = (s) => String(s).replace(/[\\,;]/g, (c) => '\\' + c).replace(/\n/g, '\\n');
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const day = key.iso.replace(/-/g, '');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Brevhjalpen//SV', 'CALSCALE:GREGORIAN', 'BEGIN:VEVENT',
+    `UID:${day}-${Math.random().toString(36).slice(2)}@brevhjalpen`, `DTSTAMP:${stamp}`];
+  if (key.time) {
+    const [h, m] = key.time.split(':').map(Number);
+    const end = `${String(h + 1).padStart(2, '0')}${String(m).padStart(2, '0')}00`;
+    lines.push(`DTSTART;TZID=Europe/Stockholm:${day}T${String(h).padStart(2, '0')}${String(m).padStart(2, '0')}00`, `DTEND;TZID=Europe/Stockholm:${day}T${end}`);
+  } else {
+    const next = toISO(new Date(new Date(key.iso + 'T12:00:00').getTime() + 864e5)).replace(/-/g, '');
+    lines.push(`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${next}`);
+  }
+  const desc = [tt.what, '', ...tt.todo.map((s, i) => `${i + 1}. ${s}`), '', r.ocr ? `OCR: ${r.ocr}` : '', r.bankgiro ? `Bankgiro: ${r.bankgiro}` : '', r.caseNumber ? `${t('caseNo')}: ${r.caseNumber}` : ''].filter((x, i, a) => x || a[i - 1]).join('\n');
+  lines.push(`SUMMARY:${icsEsc(t('calTitle', tt.title))}`, `DESCRIPTION:${icsEsc(desc)}`);
+  if (r.meeting?.place) lines.push(`LOCATION:${icsEsc(r.meeting.place)}`);
+  lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(t('reminder'))}`, `TRIGGER:${key.time ? '-PT2H' : '-P2D'}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
+  const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
+  const file = new File([blob], 'brevhjalpen.ics', { type: 'text/calendar' });
+  if (navigator.canShare?.({ files: [file] }) && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+    navigator.share({ files: [file], title: tt.title }).catch(() => {});
+    return;
+  }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = 'brevhjalpen.ics';
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+}
+
+// ---------- read aloud (on-device voices) ----------
+function stopSpeech() { try { speechSynthesis.cancel(); } catch { /* not supported */ } }
+function speak(btn, r, tt, key) {
+  if (!('speechSynthesis' in window)) return toast('—');
+  if (speechSynthesis.speaking) { stopSpeech(); btn.setAttribute('aria-pressed', 'false'); btn.querySelector('span').textContent = t('listen'); return; }
+  const parts = [tt.title + '.', tt.what];
+  if (key) parts.push(`${key.label}: ${fmtDate(key.iso)}${key.time ? ', ' + t('at') + ' ' + key.time : ''}. ${relText(r.daysLeft)}.`);
+  parts.push(t('todo'), ...tt.todo, tt.tip);
+  const u = new SpeechSynthesisUtterance(parts.join(' '));
+  const lang = { sv: 'sv', ar: 'ar', en: 'en' }[L()];
+  const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
+  u.lang = voice?.lang || LOCALES[L()].split('-u-')[0];
+  if (voice) u.voice = voice;
+  u.rate = 0.92;
+  u.onend = u.onerror = () => { btn.setAttribute('aria-pressed', 'false'); btn.querySelector('span').textContent = t('listen'); };
+  btn.setAttribute('aria-pressed', 'true'); btn.querySelector('span').textContent = t('stop');
+  speechSynthesis.speak(u);
+}
+
+// ---------- on-device translation (browsers that ship the Translator API) ----------
+async function translateText(text) {
+  const out = $('#trOut'); if (!out) return;
+  out.innerHTML = `<p class="small muted">${t('translating')}</p>`;
+  try {
+    const tr = await self.Translator.create({ sourceLanguage: 'sv', targetLanguage: L() });
+    const res = await tr.translate(text);
+    out.innerHTML = `<div class="lettertext" style="margin-top:10px;direction:${L() === 'ar' ? 'rtl' : 'ltr'};text-align:start">${esc(res)}</div>`;
+  } catch { out.innerHTML = ''; toast('—'); }
+}
+
+// ---------- glossary ----------
+function glossaryView() {
+  view(`<div style="display:contents">
+    <h2 style="margin:4px 4px 0;font-size:1.3rem">${t('wordsTitle')}</h2>
+    <p class="muted small" style="margin:0 4px">${t('wordsIntro')}</p>
+    <label class="search">${ICON.search}<span class="sr-only">${t('wordsSearch')}</span><input id="gq" type="search" placeholder="${t('wordsSearch')}" autocomplete="off"></label>
+    <section class="card" id="glist" aria-live="polite"></section>
+  </div>`, 'ord');
+  const draw = (q = '') => {
+    const n = q.trim().toLowerCase();
+    const items = GLOSSARY.filter((g) => !n || g.term.toLowerCase().includes(n) || g[L()].toLowerCase().includes(n) || g.sv.toLowerCase().includes(n))
+      .sort((a, b) => a.term.localeCompare(b.term, 'sv'));
+    $('#glist').innerHTML = items.length ? items.map((g) => `<div class="gl"><b lang="sv">${esc(g.term)}</b><p>${esc(g[L()])}</p>${L() !== 'sv' ? `<p class="svx" lang="sv" dir="ltr">${esc(g.sv)}</p>` : ''}</div>`).join('') : `<p class="muted" style="margin:0">${t('noHits')}</p>`;
+  };
+  draw();
+  $('#gq').oninput = (e) => draw(e.target.value);
+}
+
+// ---------- letter types ----------
+function typesView() {
+  view(`<div style="display:contents">
+    <h2 style="margin:4px 4px 0;font-size:1.3rem">${t('typesTitle')}</h2>
+    <p class="muted small" style="margin:0 4px">${t('typesIntro')}</p>
+    <section class="card"><div class="list">${LETTER_TYPES.map((ty) => {
+      const s = SENDERS.find((x) => x.id === ty.sender);
+      return `<a class="li" href="#/typ/${ty.id}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(typeText(ty).title)}</span>${s ? `<span class="s">${esc(s.name)}</span>` : ''}</span>${ICON.chev}</a>`;
+    }).join('')}</div></section>
+  </div>`, 'typer');
+}
+function typeView(id) {
+  const ty = typeById(id), tt = typeText(ty), showSv = L() !== 'sv';
+  view(`<div style="display:contents">
+    <a class="back" href="#/typer">${ICON.back}${t('navTypes')}</a>
+    <h2 style="margin:0;font-size:1.35rem" tabindex="-1" id="tyT">${esc(tt.title)}</h2>
+    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${esc(tt.what)}</p>${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(ty.sv.what)}</p></details>` : ''}</section>
+    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${esc(tt.tip)}</span></div>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}</section>
+    <p class="disc">${t('disclaimer')}</p>
+  </div>`, 'typer');
+  $('#tyT').focus({ preventScroll: true });
+}
+
+// ---------- more / settings ----------
+function moreView() {
+  const kommun = KOMMUNER[prefs.kommun];
+  view(`<div style="display:contents">
+    <h2 style="margin:4px 4px 0;font-size:1.3rem">${t('moreTitle')}</h2>
+    <section class="card"><h2>${t('settings')}</h2>
+      <div class="set"><label for="sLang">${t('language')}</label><select id="sLang"><option value="sv">Svenska</option><option value="ar">العربية</option><option value="en">English</option></select></div>
+      <div class="set"><label for="sKom">${t('kommun')}</label><select id="sKom"><option value="">—</option>${Object.entries(KOMMUNER).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></div>
+      <div class="set"><label for="sBig">${t('textSize')}</label><span class="switch"><input type="checkbox" id="sBig" ${prefs.big ? 'checked' : ''}><i></i></span></div>
+    </section>
+    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()])}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
+    <section class="card"><h2>${t('about')}</h2><p style="margin:0">${t('aboutText')}</p></section>
+    <section class="card"><h2>${t('privacy')}</h2><ul class="clean">${T[L()].privacyItems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
+    <section class="card"><h2>${t('a11y')}</h2><ul class="clean">${T[L()].a11yItems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
+    <div class="actions"><button class="btn ghost" type="button" id="clr">${t('clearData')}</button></div>
+    <p class="disc">${t('pilot')} · ${t('version')} ${VERSION}</p>
+  </div>`, 'mer');
+  $('#sLang').value = L();
+  $('#sKom').value = prefs.kommun || '';
+  $('#sLang').onchange = (e) => { prefs.lang = e.target.value; savePrefs(); applyLang(); moreView(); };
+  $('#sKom').onchange = (e) => { prefs.kommun = e.target.value; savePrefs(); moreView(); };
+  $('#sBig').onchange = (e) => { prefs.big = e.target.checked; savePrefs(); applyLang(); };
+  $('#clr').onclick = () => { if (confirm(t('confirmClear'))) { saved = []; store.set('bh.saved', saved); toast(t('cleared')); } };
+}
+
+// ---------- router ----------
+function route() {
+  const h = location.hash || '#/';
+  if (busy && h === '#/') busy.cancelled = true;
+  if (h === '#/ord') glossaryView();
+  else if (h === '#/typer') typesView();
+  else if (h.startsWith('#/typ/')) typeView(decodeURIComponent(h.slice(6)));
+  else if (h === '#/mer') moreView();
+  else if (h === '#/resultat') renderResult();
+  else if (h.startsWith('#/sparat/')) {
+    const s = saved.find((x) => x.id === decodeURIComponent(h.slice(9)));
+    if (!s) return home();
+    current = { result: fromSaved(s), text: null, savedId: s.id };
+    renderResult();
+  } else home();
+  if (h !== '#/resultat' && !h.startsWith('#/sparat/') && !h.startsWith('#/typ/')) focusMain();
+}
+window.addEventListener('hashchange', route);
+window.addEventListener('popstate', () => { if (location.hash === '#/resultat') renderResult(); });
+
+applyLang();
+route();
+
+if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) {
+  navigator.serviceWorker.register('sw.js').catch(() => {});
+}

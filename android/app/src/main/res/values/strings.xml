@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Brevhjälpen</string>
+    <string name="title_activity_main">Brevhjälpen</string>
+    <string name="package_name">se.brevhjalpen.app</string>
+    <string name="custom_url_scheme">se.brevhjalpen.app</string>
+</resources>

@@ -1,0 +1,220 @@
+// Brevhjälpen – on-device letter analysis.
+// Pure functions, no network, no storage. Runs in the browser and in Node (tests).
+import { SENDERS, LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY } from './content.js';
+
+const MONTHS = {
+  januari: 1, jan: 1, februari: 2, feb: 2, mars: 3, mar: 3, april: 4, apr: 4, maj: 5,
+  juni: 6, jun: 6, juli: 7, jul: 7, augusti: 8, aug: 8, september: 9, sep: 9, sept: 9,
+  oktober: 10, okt: 10, november: 11, nov: 11, december: 12, dec: 12,
+};
+const NUMWORDS = { en: 1, ett: 1, två: 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju: 7, åtta: 8, nio: 9, tio: 10, fjorton: 14, trettio: 30 };
+
+const DEADLINE_RE = /(senast|f[öo]rfallo(dag|datum)|sista (dag|betalningsdag|svarsdag)|betala(s)? (senast|f[öo]re|innan)|svara (senast|f[öo]re|innan)|f[öo]re den|innan den|ska vara (oss|kronofogden)? ?tillhanda|tillhanda senast|att betala|att svara|svarsdatum|bestrid)/i;
+const MEETING_RE = /(kallelse|din tid|bokad tid|tid:|datum och tid|klockan|\bkl\b|m[öo]te|bes[öo]k|v[äa]lkommen|intervju|unders[öo]kning)/i;
+const LETTERDATE_RE = /(datum|beslutsdatum|utskriftsdatum|brevdatum|daterad|utf[äa]rdat|skickat)\s*:?\s*$/i;
+
+const pad = (n) => String(n).padStart(2, '0');
+export const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const mkDate = (y, m, d) => {
+  const dt = new Date(y, m - 1, d, 12);
+  return dt.getFullYear() === y && dt.getMonth() === m - 1 && dt.getDate() === d ? dt : null;
+};
+export const daysBetween = (a, b) => Math.round((Date.UTC(b.getFullYear(), b.getMonth(), b.getDate()) - Date.UTC(a.getFullYear(), a.getMonth(), a.getDate())) / 864e5);
+
+// Light clean-up of typical OCR noise without changing meaning.
+export function normalize(text) {
+  return String(text || '')
+    .replace(/\r/g, '')
+    .replace(/[“”„]/g, '"').replace(/[‘’]/g, "'")
+    .replace(/[‐‑‒–—]/g, '-')
+    .replace(/[ \t ]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+// Hide Swedish personal identity numbers: 19900101-1234, 900101-1234, 199001011234.
+export function maskPersonnummer(text) {
+  return text.replace(/\b(19|20)?(\d{2})(0[1-9]|1[0-2])(\d{2})\s?([-+]?)\s?(\d{4})\b/g, (m, c, yy, mm, dd, sep) => {
+    const day = Number(dd);
+    if (!((day >= 1 && day <= 31) || (day >= 61 && day <= 91))) return m; // samordningsnummer adds 60
+    return `${c || ''}${yy}${mm}${dd}${sep || '-'}••••`;
+  });
+}
+
+function findDates(text, today) {
+  const out = [];
+  const push = (date, index, raw, hasYear) => { if (date) out.push({ date, index, raw, hasYear }); };
+  let m;
+  const iso = /\b(20\d{2})[-./](\d{1,2})[-./](\d{1,2})\b/g;
+  while ((m = iso.exec(text))) push(mkDate(+m[1], +m[2], +m[3]), m.index, m[0], true);
+  const dmy = /\b(\d{1,2})[./](\d{1,2})[./](20\d{2}|\d{2})\b/g;
+  while ((m = dmy.exec(text))) {
+    if (out.some((o) => m.index >= o.index && m.index < o.index + o.raw.length)) continue;
+    const y = m[3].length === 2 ? 2000 + +m[3] : +m[3];
+    push(mkDate(y, +m[2], +m[1]), m.index, m[0], true);
+  }
+  const names = Object.keys(MONTHS).sort((a, b) => b.length - a.length).join('|');
+  const word = new RegExp(`\\b(\\d{1,2})\\s*(?:e|:e|a|:a)?\\s+(${names})\\.?(?:\\s+(20\\d{2}))?`, 'gi');
+  while ((m = word.exec(text))) {
+    const mon = MONTHS[m[2].toLowerCase()];
+    let y = m[3] ? +m[3] : today.getFullYear();
+    let d = mkDate(y, mon, +m[1]);
+    // No year written: pick the next time that date comes (letters talk about the future).
+    if (d && !m[3] && daysBetween(today, d) < -60) d = mkDate(y + 1, mon, +m[1]);
+    push(d, m.index, m[0], !!m[3]);
+  }
+  return out.sort((a, b) => a.index - b.index);
+}
+
+function classifyDate(text, d) {
+  const before = text.slice(Math.max(0, d.index - 70), d.index);
+  const lineStart = text.lastIndexOf('\n', d.index) + 1;
+  const sameLineBefore = text.slice(lineStart, d.index);
+  const after = text.slice(d.index + d.raw.length, d.index + d.raw.length + 30);
+  if (/^\s*,?\s*(kl(ockan|\.)?|klockan)\s*\d{1,2}[.:]\d{2}/i.test(after)) return 'meeting';
+  if (LETTERDATE_RE.test(sameLineBefore)) return 'letter';
+  if (DEADLINE_RE.test(sameLineBefore) || DEADLINE_RE.test(before.slice(-40))) return 'deadline';
+  if (MEETING_RE.test(sameLineBefore)) return 'meeting';
+  return 'other';
+}
+
+// "inom tre veckor", "inom 2 månader från ...", "inom 10 dagar"
+function findRelativeDeadline(text) {
+  const m = text.match(/inom\s+(\d{1,2}|en|ett|två|tre|fyra|fem|sex|sju|åtta|nio|tio|fjorton|trettio)\s+(dagar|dag|veckor|vecka|månader|månad)/i);
+  if (!m) return null;
+  const n = /^\d+$/.test(m[1]) ? +m[1] : NUMWORDS[m[1].toLowerCase()];
+  const unit = m[2].toLowerCase().startsWith('dag') ? 'd' : m[2].toLowerCase().startsWith('veck') ? 'w' : 'm';
+  return { n, unit, raw: m[0] };
+}
+function addPeriod(date, { n, unit }) {
+  const d = new Date(date);
+  if (unit === 'd') d.setDate(d.getDate() + n);
+  if (unit === 'w') d.setDate(d.getDate() + 7 * n);
+  if (unit === 'm') d.setMonth(d.getMonth() + n);
+  return d;
+}
+
+const AMOUNT = /(?<![\d,])(\d{1,3}(?:[ .]\d{3})+|\d+)(?:,(\d{2}|-))?\s*(kr\b|kronor|sek\b|:-)/gi;
+function findAmounts(text) {
+  const out = [];
+  let m;
+  while ((m = AMOUNT.exec(text))) {
+    const value = Number(m[1].replace(/[ .]/g, '')) + (m[2] && m[2] !== '-' ? Number(m[2]) / 100 : 0);
+    if (!value || value > 50_000_000) continue;
+    const lineStart = text.lastIndexOf('\n', m.index) + 1;
+    const ctx = text.slice(Math.max(lineStart, m.index - 60), m.index);
+    let score = 0;
+    if (/att betala|belopp att betala|summa att betala|totalt|totalbelopp|att betala senast|restskatt|skuld|kvar att betala/i.test(ctx)) score += 5;
+    if (/belopp|summa|betala/i.test(ctx)) score += 2;
+    if (/tillbaka|[åa]terb[äa]ring|utbetal|du f[åa]r|beviljat|per m[åa]nad/i.test(ctx)) score += 1;
+    out.push({ value, raw: m[0].trim(), index: m.index, context: ctx.trim(), score });
+  }
+  return out;
+}
+
+function luhn(num) {
+  let sum = 0;
+  const digits = num.split('').reverse().map(Number);
+  digits.forEach((d, i) => { let v = i % 2 ? d * 2 : d; if (v > 9) v -= 9; sum += v; });
+  return sum % 10 === 0;
+}
+
+function grab(text, re) { const m = text.match(re); return m ? m[1].trim() : null; }
+
+function detectSender(text) {
+  let best = null;
+  for (const s of SENDERS) {
+    const hits = (text.match(new RegExp(s.re.source, s.re.flags.includes('g') ? s.re.flags : s.re.flags + 'g')) || []).length;
+    if (hits && (!best || hits > best.hits)) best = { ...s, hits };
+  }
+  if (best && best.id === 'kommun') {
+    const name = text.match(/\b([A-ZÅÄÖ][a-zåäö]+(?: [A-ZÅÄÖ][a-zåäö]+)? (kommun|stad))\b/);
+    if (name) best.name = name[1];
+  }
+  return best;
+}
+
+function detectType(text, sender) {
+  let best = null;
+  for (const t of LETTER_TYPES) {
+    let score = 0;
+    for (const [re, w] of t.match) if (re.test(text)) score += w;
+    if (t.sender && sender && t.sender === sender.id) score += 2;
+    if (t.sender && sender && t.sender !== sender.id) score -= 3;
+    if (!best || score > best.score) best = { type: t, score };
+  }
+  if (!best || best.score < 3) return { type: UNKNOWN_TYPE, confidence: 0 };
+  return { type: best.type, confidence: Math.min(1, best.score / 9) };
+}
+
+function findGlossary(text) {
+  const lower = text.toLowerCase();
+  const hits = GLOSSARY.filter((g) => lower.includes(g.term.toLowerCase()));
+  // Drop a word when a longer found word contains it (ärende inside ärendenummer).
+  return hits.filter((g) => !hits.some((o) => o !== g && o.term.toLowerCase().includes(g.term.toLowerCase())));
+}
+
+export function analyze(rawText, { today = new Date() } = {}) {
+  const text = normalize(rawText);
+  const masked = maskPersonnummer(text);
+  const sender = detectSender(text);
+  const { type, confidence } = detectType(text, sender);
+
+  const dates = findDates(text, today).map((d) => ({ ...d, kind: classifyDate(text, d), iso: toISO(d.date) }));
+  const letterDate = dates.find((d) => d.kind === 'letter')?.date || null;
+
+  let deadline = null;
+  const deadlines = dates.filter((d) => d.kind === 'deadline');
+  if (deadlines.length) {
+    // The earliest future deadline is the one that matters most.
+    const future = deadlines.filter((d) => daysBetween(today, d.date) >= 0).sort((a, b) => a.date - b.date);
+    const pick = future[0] || deadlines[deadlines.length - 1];
+    deadline = { date: pick.date, iso: pick.iso, estimated: false, source: pick.raw };
+  } else {
+    const rel = findRelativeDeadline(text);
+    if (rel) {
+      const from = letterDate || today;
+      const d = addPeriod(from, rel);
+      deadline = { date: d, iso: toISO(d), estimated: true, source: rel.raw, from: letterDate ? 'letter' : 'today' };
+    }
+  }
+
+  const meetingDate = dates.find((d) => d.kind === 'meeting' && daysBetween(today, d.date) >= -1);
+  let meeting = null;
+  if (meetingDate && type.actions.includes('attend')) {
+    const near = text.slice(meetingDate.index, meetingDate.index + 80);
+    const t = near.match(/\bkl(?:ockan|\.)?\s*(\d{1,2})[.:](\d{2})/i) || text.match(/\bkl(?:ockan|\.)?\s*(\d{1,2})[.:](\d{2})/i);
+    const place = grab(text, /(?:plats|adress|lokal|bes[öo]ksadress|var)\s*:\s*([^\n]{3,80})/i);
+    meeting = { date: meetingDate.date, iso: meetingDate.iso, time: t ? `${pad(+t[1])}:${t[2]}` : null, place };
+  }
+
+  const amounts = findAmounts(text).sort((a, b) => b.score - a.score || b.value - a.value);
+  const amount = amounts[0] && (amounts[0].score > 0 || type.actions.includes('pay')) ? amounts[0] : null;
+
+  const ocrRaw = grab(text, /\bOCR(?:-?nummer|-?nr)?\.?\s*:?\s*([\d ]{2,30}\d)/i);
+  const ocr = ocrRaw ? ocrRaw.replace(/\s/g, '') : null;
+  const bankgiro = grab(text, /\b(?:bankgiro(?:nummer)?|BG)\.?\s*:?\s*(\d{3,4}\s?-\s?\d{4})/i)?.replace(/\s/g, '') || null;
+  const plusgiro = grab(text, /\b(?:plusgiro(?:nummer)?|PG)\.?\s*:?\s*(\d{1,8}\s?-\s?\d)\b/i)?.replace(/\s/g, '') || null;
+  const caseNumber = grab(text, /(?:[äa]rendenummer|m[åa]lnummer|[äa]rendenr|[äa]rende|diarienummer|dnr|referensnummer|v[åa]r referens|beslutsnummer)\.?\s*:?\s*([A-ZÅÄÖ0-9][A-ZÅÄÖa-zåäö0-9\-/.]{3,24})/i);
+  const phone = grab(text, /\b(?:telefon|tel|ring)\.?\s*:?\s*((?:0\d{1,3}|\+46\s?\d{1,3})[- ]?\d{2,3}[ -]?\d{2,3}[ -]?\d{0,3})/i);
+
+  const action = type.actions[0];
+  let daysLeft = null, urgency = 'low';
+  const keyDate = deadline?.date || meeting?.date;
+  if (keyDate) {
+    daysLeft = daysBetween(today, keyDate);
+    urgency = daysLeft < 0 ? 'late' : daysLeft <= 7 ? 'high' : daysLeft <= 21 ? 'medium' : 'low';
+  } else if (type.urgent) urgency = 'medium';
+
+  return {
+    text: masked,
+    sender: sender ? { id: sender.id, name: sender.name, web: sender.web } : null,
+    type, confidence, action,
+    deadline, meeting, letterDate: letterDate ? toISO(letterDate) : null,
+    amount: amount ? { value: amount.value, raw: amount.raw, context: amount.context } : null,
+    ocr, ocrValid: ocr ? luhn(ocr) : null, bankgiro, plusgiro, caseNumber, phone,
+    daysLeft, urgency,
+    dates: dates.map(({ iso, kind, raw }) => ({ iso, kind, raw })),
+    glossary: findGlossary(text),
+  };
+}

@@ -1,0 +1,72 @@
+// On-device text recognition (Tesseract, Swedish model). Everything stays in the browser / app.
+let workerPromise = null;
+const abs = (p) => new URL(p, document.baseURI).href;
+
+function loadScript(src) {
+  return new Promise((ok, fail) => {
+    if (window.Tesseract) return ok();
+    const s = document.createElement('script');
+    s.src = src; s.onload = ok; s.onerror = () => fail(new Error('script'));
+    document.head.appendChild(s);
+  });
+}
+
+async function getWorker(onProgress) {
+  if (!workerPromise) {
+    workerPromise = (async () => {
+      await loadScript(abs('vendor/tesseract/tesseract.min.js'));
+      const worker = await window.Tesseract.createWorker('swe', 1, {
+        workerPath: abs('vendor/tesseract/worker.min.js'),
+        corePath: abs('vendor/tesseract/'),
+        langPath: abs('vendor/lang'),
+        gzip: true,
+        logger: (m) => onProgress && onProgress(m),
+      });
+      await worker.setParameters({ preserve_interword_spaces: '1', user_defined_dpi: '300' });
+      return worker;
+    })().catch((e) => { workerPromise = null; throw e; });
+  }
+  return workerPromise;
+}
+
+// Scale, convert to greyscale and stretch contrast. Helps a lot with phone photos.
+export async function prepareImage(file) {
+  const bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }).catch(async () => {
+    const img = new Image();
+    img.src = URL.createObjectURL(file);
+    await img.decode();
+    return img;
+  });
+  const w0 = bmp.width, h0 = bmp.height;
+  const scale = Math.min(1, 2400 / Math.max(w0, h0)) * (Math.max(w0, h0) < 1200 ? 1.6 : 1);
+  const w = Math.round(w0 * scale), h = Math.round(h0 * scale);
+  const c = document.createElement('canvas');
+  c.width = w; c.height = h;
+  const ctx = c.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(bmp, 0, 0, w, h);
+  const img = ctx.getImageData(0, 0, w, h);
+  const d = img.data;
+  const hist = new Uint32Array(256);
+  for (let i = 0; i < d.length; i += 4) {
+    const g = (d[i] * 0.299 + d[i + 1] * 0.587 + d[i + 2] * 0.114) | 0;
+    d[i] = d[i + 1] = d[i + 2] = g; hist[g]++;
+  }
+  // 2 % / 98 % percentiles for a robust contrast stretch.
+  const total = w * h; let acc = 0, lo = 0, hi = 255;
+  for (let v = 0; v < 256; v++) { acc += hist[v]; if (acc > total * 0.02) { lo = v; break; } }
+  acc = 0;
+  for (let v = 255; v >= 0; v--) { acc += hist[v]; if (acc > total * 0.02) { hi = v; break; } }
+  const range = Math.max(1, hi - lo);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = Math.max(0, Math.min(255, ((d[i] - lo) * 255) / range));
+    d[i] = d[i + 1] = d[i + 2] = v;
+  }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
+export async function recognize(canvas, onProgress) {
+  const worker = await getWorker(onProgress);
+  const { data } = await worker.recognize(canvas);
+  return { text: data.text || '', confidence: data.confidence || 0 };
+}

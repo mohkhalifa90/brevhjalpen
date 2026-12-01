@@ -1,6 +1,6 @@
 /* Offline cache for the web version. Bump VERSION when files in www/ change. */
-const VERSION = 'bh-v2';
-const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/analyzer.js', 'js/content.js', 'js/i18n.js', 'js/samples.js', 'js/ocr.js',
+const VERSION = 'bh-v3';
+const CORE = ['./', 'index.html', 'css/app.css', 'js/app.js', 'js/analyzer.js', 'js/content.js', 'js/i18n.js', 'js/samples.js', 'js/ocr.js', 'js/lang/fa.js', 'js/lang/ru.js', 'js/lang/uk.js',
   'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
   'fonts/ibm-plex-sans-latin-400-normal.woff2', 'fonts/ibm-plex-sans-latin-600-normal.woff2', 'fonts/ibm-plex-sans-latin-700-normal.woff2',
   'fonts/ibm-plex-sans-arabic-arabic-400-normal.woff2', 'fonts/ibm-plex-sans-arabic-arabic-600-normal.woff2'];

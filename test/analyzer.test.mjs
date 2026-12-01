@@ -2,7 +2,9 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { analyze, maskPersonnummer } from '../www/js/analyzer.js';
 import { SAMPLES } from '../www/js/samples.js';
-import { LETTER_TYPES, GLOSSARY, UNKNOWN_TYPE } from '../www/js/content.js';
+import { LETTER_TYPES, GLOSSARY, UNKNOWN_TYPE, KOMMUNER, BREVKOD_TYPES } from '../www/js/content.js';
+import { T, LANGS } from '../www/js/i18n.js';
+const ALL = Object.keys(LANGS);
 
 const today = new Date(2026, 11, 1, 12); // 1 Dec 2026
 const sample = (id) => analyze(SAMPLES.find((s) => s.id === id).text(today), { today });
@@ -71,10 +73,29 @@ test('Personnummer masking keeps other numbers', () => {
   assert.equal(maskPersonnummer('Telefon 0771-524 524'), 'Telefon 0771-524 524');
 });
 
-test('Every letter type and glossary entry exists in all three languages', () => {
-  for (const t of [...LETTER_TYPES, UNKNOWN_TYPE]) for (const l of ['sv', 'ar', 'en']) {
+test('Every letter type and glossary entry exists in every language', () => {
+  for (const t of [...LETTER_TYPES, UNKNOWN_TYPE]) for (const l of ALL) {
     assert.ok(t[l]?.title && t[l]?.what && t[l]?.todo?.length >= 2 && t[l]?.tip, `${t.id} ${l}`);
     assert.equal(t[l].todo.length, t.sv.todo.length, `${t.id} ${l} has same number of steps`);
   }
-  for (const g of GLOSSARY) assert.ok(g.sv && g.ar && g.en, g.term);
+  for (const g of GLOSSARY) for (const l of ALL) assert.ok(g[l], `${g.term} ${l}`);
+  for (const k of Object.values(KOMMUNER)) for (const l of ALL) assert.ok(k.help[l], `${k.name} ${l}`);
+});
+
+test('Every interface text exists in every language', () => {
+  for (const l of ALL) for (const key of Object.keys(T.sv)) {
+    assert.ok(key in T[l], `${l}.${key}`);
+    assert.equal(typeof T[l][key], typeof T.sv[key], `${l}.${key} type`);
+    if (Array.isArray(T.sv[key])) assert.equal(T[l][key].length, T.sv[key].length, `${l}.${key} length`);
+  }
+});
+
+test('Brevkoden only points to existing letter types', () => {
+  for (const id of BREVKOD_TYPES) assert.ok(LETTER_TYPES.some((t) => t.id === id), id);
+});
+
+test('Activity letter is recognised', () => {
+  const r = analyze('Västerås stad\nAnvisning till aktivitet\nDu har anvisats en aktivitet inom aktivitetskravet för dig som har försörjningsstöd.\nStart: 2026-12-08 kl. 09:00\nPlats: Kopparlunden, hus 2', { today });
+  assert.equal(r.type.id, 'kommun_aktivitet');
+  assert.equal(r.meeting.iso, '2026-12-08');
 });

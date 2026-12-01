@@ -1,10 +1,10 @@
 // Brevhjälpen – app shell, views and interactions.
-import { T, LOCALES } from './i18n.js';
+import { T, LOCALES, LANGS, RTL, IN_REVIEW } from './i18n.js';
 import { analyze, toISO, daysBetween } from './analyzer.js';
-import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS } from './content.js';
+import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.2.0';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -15,7 +15,8 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 const browserLang = (navigator.language || 'sv').slice(0, 2);
-const prefs = Object.assign({ lang: ['sv', 'ar', 'en'].includes(browserLang) ? browserLang : 'sv', kommun: '', big: false }, store.get('bh.prefs', {}));
+const prefs = Object.assign({ lang: browserLang in LANGS ? browserLang : 'sv', kommun: '', big: false }, store.get('bh.prefs', {}));
+if (!(prefs.lang in LANGS)) prefs.lang = 'sv';
 let saved = store.get('bh.saved', []);
 let current = null; // { result, text, savedId }
 let busy = null;    // { cancelled }
@@ -23,7 +24,7 @@ let busy = null;    // { cancelled }
 const L = () => prefs.lang;
 const t = (k, ...a) => { const v = T[L()][k] ?? T.sv[k] ?? k; return typeof v === 'function' ? v(...a) : v; };
 const typeText = (type, lang = L()) => type[lang] || type.sv;
-const intlLocale = () => (L() === 'ar' ? 'ar-u-nu-latn' : LOCALES[L()]);
+const intlLocale = () => (RTL.includes(L()) ? `${L()}-u-nu-latn` : LOCALES[L()]);
 const fmtDate = (iso, opts = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) => new Date(iso + 'T12:00:00').toLocaleDateString(intlLocale(), opts);
 const fmtMoney = (v) => new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK', minimumFractionDigits: v % 1 ? 2 : 0 }).format(v);
 const savePrefs = () => store.set('bh.prefs', prefs);
@@ -57,11 +58,13 @@ const ICON = {
 // ---------- shell ----------
 function applyLang() {
   document.documentElement.lang = L();
-  document.documentElement.dir = L() === 'ar' ? 'rtl' : 'ltr';
+  document.documentElement.dir = RTL.includes(L()) ? 'rtl' : 'ltr';
   document.documentElement.classList.toggle('big', !!prefs.big);
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
-  $('#langSel').value = L();
-  $('.skip').textContent = { sv: 'Hoppa till innehållet', ar: 'انتقل إلى المحتوى', en: 'Skip to content' }[L()];
+  const sel = $('#langSel');
+  if (sel.options.length !== Object.keys(LANGS).length) sel.innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}" lang="${k}">${v}</option>`).join('');
+  sel.value = L();
+  $('.skip').textContent = t('skip');
   $('.tabs').setAttribute('aria-label', t('navMore'));
 }
 $('#langSel').addEventListener('change', (e) => { prefs.lang = e.target.value; savePrefs(); applyLang(); route(); });
@@ -102,7 +105,7 @@ function home() {
     <p class="muted small" style="margin:-4px 4px 0">${t('tips')}</p>
     <section class="card sec"><h2>${t('savedTitle')}</h2><div class="list">${savedHtml}</div></section>
     <section class="card sec"><h2>${t('demoTitle')}</h2><p class="muted small" style="margin:0 0 4px">${t('demoNote')}</p>
-      <div class="list">${SAMPLES.map((s) => `<button class="li" type="button" data-sample="${s.id}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(s.label[L()])}</span></span>${ICON.chev}</button>`).join('')}</div>
+      <div class="list">${SAMPLES.map((s) => `<button class="li" type="button" data-sample="${s.id}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(s.label[L()] || s.label.en)}</span></span>${ICON.chev}</button>`).join('')}</div>
     </section>
     <section class="sec"><h2 style="margin:4px 4px 10px">${t('toolsTitle')}</h2>
       <div class="grid2">
@@ -110,7 +113,7 @@ function home() {
         <a class="tool" href="#/typer">${ICON.mail}${t('navTypes')}<span>${t('typesIntro')}</span></a>
       </div>
     </section>
-    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()])}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
+    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
   </div>`, 'home');
   $('#btnCam').onclick = () => $('#camInput').click();
   $('#btnFile').onclick = () => $('#fileInput').click();
@@ -214,7 +217,7 @@ function renderResult() {
 
   const senderWeb = r.sender?.web || (r.sender?.id && SENDERS.find((s) => s.id === r.sender.id)?.web);
   const help = `<section class="card helpcard"><h2 style="margin:0">${t('help')}</h2>
-    ${kommun ? `<p class="small muted" style="margin:0">${esc(kommun.help[L()])}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}${esc(kommun.short)} · <span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div>` : ''}
+    ${kommun ? `<p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}${esc(kommun.short)} · <span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div>` : ''}
     ${senderWeb ? `<div class="actions"><a class="btn ghost sm" href="${esc(senderWeb)}" target="_blank" rel="noopener">${ICON.web}${t('senderSite')}${r.sender?.name ? ': ' + esc(r.sender.name) : ''}</a></div>` : ''}
   </section>`;
 
@@ -336,7 +339,7 @@ function speak(btn, r, tt, key) {
   if (key) parts.push(`${key.label}: ${fmtDate(key.iso)}${key.time ? ', ' + t('at') + ' ' + key.time : ''}. ${relText(r.daysLeft)}.`);
   parts.push(t('todo'), ...tt.todo, tt.tip);
   const u = new SpeechSynthesisUtterance(parts.join(' '));
-  const lang = { sv: 'sv', ar: 'ar', en: 'en' }[L()];
+  const lang = L();
   const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
   u.lang = voice?.lang || LOCALES[L()].split('-u-')[0];
   if (voice) u.voice = voice;
@@ -353,7 +356,7 @@ async function translateText(text) {
   try {
     const tr = await self.Translator.create({ sourceLanguage: 'sv', targetLanguage: L() });
     const res = await tr.translate(text);
-    out.innerHTML = `<div class="lettertext" style="margin-top:10px;direction:${L() === 'ar' ? 'rtl' : 'ltr'};text-align:start">${esc(res)}</div>`;
+    out.innerHTML = `<div class="lettertext" style="margin-top:10px;direction:${RTL.includes(L()) ? 'rtl' : 'ltr'};text-align:start">${esc(res)}</div>`;
   } catch { out.innerHTML = ''; toast('—'); }
 }
 
@@ -399,17 +402,103 @@ function typeView(id) {
   $('#tyT').focus({ preventScroll: true });
 }
 
+// ---------- Brevkoden: page opened from a QR code on a municipal letter ----------
+const QR_LANG_LINE = 'Scan · امسح الرمز · اسکن کنید · Сканируйте · Скануйте';
+const kodUrl = (k, id) => `${location.href.split('#')[0]}#/kod/${k}/${id}`;
+
+function langChips() {
+  return `<div class="langchips" role="group" aria-label="${t('kodChooseLang')}">${Object.entries(LANGS).map(([k, v]) => `<button type="button" class="word" data-lang="${k}" aria-pressed="${k === L()}" lang="${k}">${esc(v)}</button>`).join('')}</div>`;
+}
+function bindLangChips(rerender) {
+  main.querySelectorAll('[data-lang]').forEach((b) => (b.onclick = () => { prefs.lang = b.dataset.lang; savePrefs(); applyLang(); rerender(); }));
+}
+
+function kodView(kId, typeId) {
+  const kommun = KOMMUNER[kId];
+  const ty = BREVKOD_TYPES.includes(typeId) ? typeById(typeId) : null;
+  if (!kommun || !ty) return home();
+  const tt = typeText(ty), showSv = L() !== 'sv';
+  view(`<div style="display:contents">
+    <section class="res-head">
+      <span class="chip">${ICON.mail.replace('<svg', '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"')}${esc(t('kodFrom', kommun.name))}</span>
+      ${langChips()}
+      <h2 tabindex="-1" id="kTitle">${esc(tt.title)}</h2>
+    </section>
+    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${esc(tt.what)}</p>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(ty.sv.what)}</p></details>` : ''}</section>
+    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${esc(tt.tip)}</span></div>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}</section>
+    <p class="lowconf" style="color:var(--brand);background:var(--brand-soft)">${ICON.cal.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}${t('kodNote')}</p>
+    <section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>
+    <a class="btn ghost" href="#/">${ICON.camera}${t('kodOther')}</a>
+    <p class="disc">${t('kodPilot')}<br>${t('disclaimer')}</p>
+  </div>`, '');
+  bindLangChips(() => kodView(kId, typeId));
+  $('#kTitle').focus({ preventScroll: true });
+}
+
+async function genView() {
+  const { default: qrcode } = await import('../vendor/qr/qrcode.mjs');
+  const st = { k: prefs.kommun || Object.keys(KOMMUNER)[0], id: BREVKOD_TYPES[0] };
+  view(`<div style="display:contents">
+    <a class="back" href="#/mer">${ICON.back}${t('navMore')}</a>
+    <h2 style="margin:0;font-size:1.35rem">${t('genTitle')}</h2>
+    <p class="muted" style="margin:0">${t('genIntro')}</p>
+    <section class="card">
+      <div class="set"><label for="gK">${t('genKommun')}</label><select id="gK">${Object.entries(KOMMUNER).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></div>
+      <div class="set"><label for="gT">${t('genType')}</label><select id="gT" style="max-width:60%">${BREVKOD_TYPES.map((id) => `<option value="${id}">${esc(typeById(id).sv.title)}</option>`).join('')}</select></div>
+    </section>
+    <section class="card"><h2>${t('genPreview')}</h2><div class="letter" id="gLetter"></div>
+      <div class="actions" style="margin-top:14px"><button class="btn solid" type="button" id="gDl">${ICON.save}${t('genDownload')}</button><button class="btn soft" type="button" id="gCopy">${ICON.copy}${t('genCopy')}</button><a class="btn ghost" id="gOpen" href="#">${ICON.web}${t('genOpen')}</a></div>
+      <p class="small muted num" id="gUrl" style="margin:10px 0 0;overflow-wrap:anywhere;text-align:start"></p>
+    </section>
+    <section class="card"><ol class="todo">${T[L()].genSteps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>
+  </div>`, 'mer');
+  $('#gK').value = st.k;
+  const makeQr = (url) => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q; };
+  const draw = () => {
+    const url = kodUrl(st.k, st.id), q = makeQr(url), n = q.getModuleCount();
+    let cells = '';
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) cells += `M${x} ${y}h1v1h-1z`;
+    const svg = `<svg viewBox="-2 -2 ${n + 4} ${n + 4}" width="112" height="112" role="img" aria-label="QR"><rect x="-2" y="-2" width="${n + 4}" height="${n + 4}" fill="#fff"/><path d="${cells}" fill="#000"/></svg>`;
+    const ty = typeById(st.id), k = KOMMUNER[st.k];
+    $('#gLetter').innerHTML = `<div class="lh"><b>${esc(k.name)}</b><span>${esc(ty.sv.title)}</span></div><div class="lines"><i></i><i></i><i style="width:70%"></i><i></i><i style="width:55%"></i></div>
+      <div class="qrbox" dir="ltr">${svg}<div><b lang="sv">${esc(t('qrCaption'))}</b><small>${QR_LANG_LINE}</small></div></div>`;
+    $('#gUrl').textContent = url;
+    $('#gOpen').href = `#/kod/${st.k}/${st.id}`;
+  };
+  draw();
+  $('#gK').onchange = (e) => { st.k = e.target.value; draw(); };
+  $('#gT').onchange = (e) => { st.id = e.target.value; draw(); };
+  $('#gCopy').onclick = async () => { try { await navigator.clipboard.writeText(kodUrl(st.k, st.id)); toast(t('copied')); } catch { toast(kodUrl(st.k, st.id)); } };
+  $('#gDl').onclick = () => {
+    const q = makeQr(kodUrl(st.k, st.id)), n = q.getModuleCount(), cell = 12, pad = 4 * cell, size = n * cell + 2 * pad;
+    const W = Math.max(size, 900), H = size + 130;
+    const c = document.createElement('canvas'); c.width = W; c.height = H;
+    const g = c.getContext('2d');
+    g.fillStyle = '#fff'; g.fillRect(0, 0, W, H); g.fillStyle = '#000';
+    const ox = (W - size) / 2;
+    for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (q.isDark(y, x)) g.fillRect(ox + pad + x * cell, pad + y * cell, cell, cell);
+    g.textAlign = 'center'; g.font = '600 34px Plex, sans-serif'; g.fillText(t('qrCaption'), W / 2, size + 44);
+    g.font = '26px Plex, sans-serif'; g.fillStyle = '#444'; g.fillText(QR_LANG_LINE, W / 2, size + 92);
+    const a = document.createElement('a'); a.href = c.toDataURL('image/png'); a.download = `brevkod-${st.k}-${st.id}.png`;
+    document.body.appendChild(a); a.click(); a.remove();
+  };
+}
+
 // ---------- more / settings ----------
 function moreView() {
   const kommun = KOMMUNER[prefs.kommun];
   view(`<div style="display:contents">
     <h2 style="margin:4px 4px 0;font-size:1.3rem">${t('moreTitle')}</h2>
     <section class="card"><h2>${t('settings')}</h2>
-      <div class="set"><label for="sLang">${t('language')}</label><select id="sLang"><option value="sv">Svenska</option><option value="ar">العربية</option><option value="en">English</option></select></div>
+      <div class="set"><label for="sLang">${t('language')}</label><select id="sLang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" lang="${k}">${v}</option>`).join('')}</select></div>
+      ${IN_REVIEW.includes(L()) ? `<p class="small muted" style="margin:4px 0 8px">${t('reviewNote')}</p>` : ''}
       <div class="set"><label for="sKom">${t('kommun')}</label><select id="sKom"><option value="">—</option>${Object.entries(KOMMUNER).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></div>
       <div class="set"><label for="sBig">${t('textSize')}</label><span class="switch"><input type="checkbox" id="sBig" ${prefs.big ? 'checked' : ''}><i></i></span></div>
     </section>
-    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()])}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
+    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
+    <section class="card"><h2>${t('staffTitle')}</h2><a class="li" href="#/brevkoden"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${t('staffLink')}</span></span>${ICON.chev}</a></section>
     <section class="card"><h2>${t('about')}</h2><p style="margin:0">${t('aboutText')}</p></section>
     <section class="card"><h2>${t('privacy')}</h2><ul class="clean">${T[L()].privacyItems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
     <section class="card"><h2>${t('a11y')}</h2><ul class="clean">${T[L()].a11yItems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
@@ -432,6 +521,8 @@ function route() {
   else if (h === '#/typer') typesView();
   else if (h.startsWith('#/typ/')) typeView(decodeURIComponent(h.slice(6)));
   else if (h === '#/mer') moreView();
+  else if (h === '#/brevkoden') genView();
+  else if (h.startsWith('#/kod/')) { const [k, id] = h.slice(6).split('/').map(decodeURIComponent); kodView(k, id); }
   else if (h === '#/resultat') renderResult();
   else if (h.startsWith('#/sparat/')) {
     const s = saved.find((x) => x.id === decodeURIComponent(h.slice(9)));
@@ -439,7 +530,7 @@ function route() {
     current = { result: fromSaved(s), text: null, savedId: s.id };
     renderResult();
   } else home();
-  if (h !== '#/resultat' && !h.startsWith('#/sparat/') && !h.startsWith('#/typ/')) focusMain();
+  if (h !== '#/resultat' && !h.startsWith('#/sparat/') && !h.startsWith('#/typ/') && !h.startsWith('#/kod/')) focusMain();
 }
 window.addEventListener('hashchange', route);
 window.addEventListener('popstate', () => { if (location.hash === '#/resultat') renderResult(); });

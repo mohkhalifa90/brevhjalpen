@@ -1,3 +1,6 @@
+import fa from './lang/fa.js';
+import ru from './lang/ru.js';
+import uk from './lang/uk.js';
 // Invented example letters for the demo mode. Names, numbers and people are made up.
 // Dates are set relative to today so the demo always looks current.
 const pad = (n) => String(n).padStart(2, '0');
@@ -106,3 +109,5 @@ OCR: 7788 1200 0045 6
 Vid försenad betalning tillkommer påminnelseavgift och dröjsmålsränta.`,
   },
 ];
+
+for (const [code, pack] of Object.entries({ fa, ru, uk })) for (const sm of SAMPLES) if (pack.samples[sm.id]) sm.label[code] = pack.samples[sm.id];

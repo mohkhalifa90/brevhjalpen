@@ -1,9 +1,24 @@
+import fa from './lang/fa.js';
+import ru from './lang/ru.js';
+import uk from './lang/uk.js';
 // Interface texts. sv = lätt svenska, ar = Arabic, en = English.
-export const LANGS = { sv: 'Svenska', ar: 'العربية', en: 'English' };
-export const LOCALES = { sv: 'sv-SE', ar: 'ar', en: 'en-GB' };
+export const LANGS = { sv: 'Svenska', en: 'English', ar: 'العربية', fa: 'فارسی', ru: 'Русский', uk: 'Українська' };
+export const LOCALES = { sv: 'sv-SE', en: 'en-GB', ar: 'ar', fa: 'fa-IR', ru: 'ru-RU', uk: 'uk-UA' };
+export const RTL = ['ar', 'fa'];
 
 export const T = {
   sv: {
+    reviewNote: 'Översättningarna till persiska, ryska och ukrainska granskas av modersmålstalare under piloten.',
+    skip: 'Hoppa till innehållet',
+    kodLabel: 'Brevkoden', kodFrom: (k) => `Brev från ${k}`, kodChooseLang: 'Välj språk',
+    kodNote: 'Sista dag, belopp och andra uppgifter om just dig står i ditt eget brev.',
+    kodPilot: 'Pilot: exempeltext. Innehållet granskas tillsammans med kommunen.',
+    kodOther: 'Har du fått ett annat brev? Fotografera det',
+    staffTitle: 'För kommunens medarbetare', staffLink: 'Skapa en Brevkod (QR-kod till kommunens brev)',
+    genTitle: 'Brevkoden', genIntro: 'Skapa en QR-kod till kommunens brev. Invånaren skannar koden och får brevet förklarat på sitt språk. Koden leder till en förklaring av brevtypen och innehåller inga personuppgifter.',
+    genKommun: 'Kommun', genType: 'Typ av brev', genDownload: 'Ladda ned QR-kod (PNG)', genCopy: 'Kopiera länk', genOpen: 'Öppna sidan',
+    genPreview: 'Så här kan det se ut i brevet', genSteps: ['Välj kommun och typ av brev.', 'Ladda ned QR-koden och lägg den i brevmallen, till exempel längst ned på första sidan.', 'Samma kod används för alla brev av samma typ.'],
+    qrCaption: 'Förstå brevet på ditt språk – skanna koden',
     tagline: 'Förstå brev från myndigheter',
     pilot: 'Pilot · inte en officiell app från kommunen',
     navHome: 'Hem', navWords: 'Ordlista', navTypes: 'Brevtyper', navMore: 'Mer',
@@ -47,6 +62,17 @@ export const T = {
     reminder: 'Påminnelse', calTitle: (t) => `Brev: ${t}`,
   },
   ar: {
+    reviewNote: 'تتم مراجعة الترجمات الفارسية والروسية والأوكرانية من متحدثين أصليين خلال الفترة التجريبية.',
+    skip: 'انتقل إلى المحتوى',
+    kodLabel: 'Brevkoden', kodFrom: (k) => `رسالة من ${k}`, kodChooseLang: 'اختر اللغة',
+    kodNote: 'آخر موعد والمبلغ والمعلومات الخاصة بك موجودة في رسالتك نفسها.',
+    kodPilot: 'نسخة تجريبية: نص مثال تتم مراجعته مع البلدية.',
+    kodOther: 'وصلتك رسالة أخرى؟ صوّرها',
+    staffTitle: 'لموظفي البلدية', staffLink: 'أنشئ رمز Brevkod (رمز QR لرسائل البلدية)',
+    genTitle: 'Brevkoden', genIntro: 'أنشئ رمز QR لرسائل البلدية. يمسح الساكن الرمز فيحصل على شرح الرسالة بلغته. الرمز يقود إلى شرح نوع الرسالة ولا يحتوي على أي بيانات شخصية.',
+    genKommun: 'البلدية', genType: 'نوع الرسالة', genDownload: 'تنزيل رمز QR (PNG)', genCopy: 'نسخ الرابط', genOpen: 'افتح الصفحة',
+    genPreview: 'هكذا قد يبدو في الرسالة', genSteps: ['اختر البلدية ونوع الرسالة.', 'نزّل رمز QR وضعه في قالب الرسالة، مثلاً أسفل الصفحة الأولى.', 'نفس الرمز يُستخدم لكل الرسائل من نفس النوع.'],
+    qrCaption: 'Förstå brevet på ditt språk – skanna koden',
     tagline: 'افهم رسائل الجهات الحكومية',
     pilot: 'نسخة تجريبية · ليس تطبيقاً رسمياً من البلدية',
     navHome: 'الرئيسية', navWords: 'القاموس', navTypes: 'أنواع الرسائل', navMore: 'المزيد',
@@ -90,6 +116,17 @@ export const T = {
     reminder: 'تذكير', calTitle: (t) => `رسالة: ${t}`,
   },
   en: {
+    reviewNote: 'The Persian, Russian and Ukrainian translations are being reviewed by native speakers during the pilot.',
+    skip: 'Skip to content',
+    kodLabel: 'Brevkoden', kodFrom: (k) => `Letter from ${k}`, kodChooseLang: 'Choose language',
+    kodNote: 'The last date, amount and other details about you are in your own letter.',
+    kodPilot: 'Pilot: example text, reviewed together with the municipality.',
+    kodOther: 'Got a different letter? Take a photo of it',
+    staffTitle: 'For municipal staff', staffLink: 'Create a Brevkod (QR code for municipal letters)',
+    genTitle: 'Brevkoden', genIntro: 'Create a QR code for the municipality’s letters. Residents scan it and get the letter explained in their language. The code points to an explanation of the letter type and holds no personal data.',
+    genKommun: 'Municipality', genType: 'Type of letter', genDownload: 'Download QR code (PNG)', genCopy: 'Copy link', genOpen: 'Open the page',
+    genPreview: 'How it can look in the letter', genSteps: ['Choose the municipality and type of letter.', 'Download the QR code and add it to the letter template, for example at the bottom of the first page.', 'The same code is used for every letter of the same type.'],
+    qrCaption: 'Förstå brevet på ditt språk – skanna koden',
     tagline: 'Understand letters from authorities',
     pilot: 'Pilot · not an official municipal app',
     navHome: 'Home', navWords: 'Glossary', navTypes: 'Letter types', navMore: 'More',
@@ -133,3 +170,9 @@ export const T = {
     reminder: 'Reminder', calTitle: (t) => `Letter: ${t}`,
   },
 };
+
+T.fa = fa.ui;
+T.ru = ru.ui;
+T.uk = uk.ui;
+// Languages whose texts still wait for review by a native speaker.
+export const IN_REVIEW = ['fa', 'ru', 'uk'];

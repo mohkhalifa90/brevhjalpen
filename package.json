@@ -1,6 +1,6 @@
 {
   "name": "brevhjalpen",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Brevhjälpen – förstå brev från myndigheter. Allt körs på telefonen.",
   "scripts": {
     "test": "node --test test/*.mjs",
@@ -17,7 +17,8 @@
     "@capacitor/assets": "^4.0.0",
     "@capacitor/cli": "^8.6.3",
     "@fontsource/ibm-plex-sans": "^5.3.0",
-    "@fontsource/ibm-plex-sans-arabic": "^5.3.0"
+    "@fontsource/ibm-plex-sans-arabic": "^5.3.0",
+    "qrcode-generator": "^2.0.4"
   },
   "type": "module",
   "private": true

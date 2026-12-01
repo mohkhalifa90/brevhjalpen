@@ -1,3 +1,6 @@
+import fa from './lang/fa.js';
+import ru from './lang/ru.js';
+import uk from './lang/uk.js';
 // Brevhjälpen – content: senders, letter types, glossary and municipality profiles.
 // All explanations are written by hand in three languages:
 //   sv = lätt svenska (plain Swedish), ar = Arabic, en = English.
@@ -164,6 +167,19 @@ export const LETTER_TYPES = [
       tip: 'Ask your case worker (handläggare) if anything is unclear. Explaining is part of their job.' },
   },
   {
+    id: 'kommun_aktivitet', sender: 'kommun', urgent: true, actions: ['attend'],
+    match: [[/aktivitetskrav|anvisning till aktivitet|anvisats|anvisad aktivitet|arbetsf[öo]rberedande|kommunal arbetsmarknadsinsats/i, 5], [/f[öo]rs[öo]rjningsst[öo]d|ekonomiskt bist[åa]nd/i, 2], [/praktik|start(datum)?|f[öo]rsta dagen/i, 1]],
+    sv: { title: 'Du ska delta i en aktivitet', what: 'Kommunen har bestämt att du ska delta i en aktivitet, till exempel praktik, studier eller ett arbetsförberedande program. Det är ett krav för att du ska få fullt försörjningsstöd.',
+      todo: ['Läs vilken aktivitet det är, var den är och när den börjar.', 'Gå dit på första dagen. Ta med legitimation.', 'Om du blir sjuk: meddela din handläggare samma dag. Är du sjuk mer än sju dagar i följd behöver du ett läkarintyg.'],
+      tip: 'Om du inte deltar utan godtagbart skäl kan ditt försörjningsstöd minskas eller nekas. Prata med din handläggare om något hindrar dig.' },
+    ar: { title: 'يجب أن تشارك في نشاط', what: 'البلدية قررت أن تشارك في نشاط، مثل تدريب عملي أو دراسة أو برنامج تحضيري للعمل. هذا شرط لكي تحصل على المساعدة المالية (försörjningsstöd) كاملة.',
+      todo: ['اقرأ ما هو النشاط، وأين مكانه، ومتى يبدأ.', 'احضر في اليوم الأول ومعك بطاقة هوية.', 'إذا مرضت: أخبر الموظف المسؤول عن ملفك في نفس اليوم. إذا استمر المرض أكثر من سبعة أيام متتالية تحتاج شهادة طبية.'],
+      tip: 'إذا لم تشارك بدون سبب مقبول قد تُخفّض المساعدة المالية أو تُرفض. تحدث مع الموظف المسؤول عن ملفك إذا كان هناك ما يمنعك.' },
+    en: { title: 'You must take part in an activity', what: 'The municipality has decided that you must take part in an activity, for example a work placement, studies or a work-preparation programme. This is a condition for receiving full financial assistance (försörjningsstöd).',
+      todo: ['Read which activity it is, where it is and when it starts.', 'Go there on the first day and bring ID.', 'If you get ill: tell your case worker the same day. If you are ill for more than seven days in a row, you need a medical certificate.'],
+      tip: 'If you do not take part without an acceptable reason, your financial assistance can be reduced or refused. Talk to your case worker if something stops you.' },
+  },
+  {
     id: 'kommun_forskola', sender: 'kommun', urgent: true, actions: ['reply'],
     match: [[/erbjudande om (f[öo]rskole)?plats|f[öo]rskoleplats|plats i f[öo]rskola|pedagogisk omsorg/i, 5], [/tacka ja|tacka nej|besvara erbjudandet/i, 3]],
     sv: { title: 'Erbjudande om förskoleplats', what: 'Kommunen erbjuder ditt barn en plats i förskola. Du måste svara om du vill ha platsen.',
@@ -288,6 +304,9 @@ export const GLOSSARY = [
   ['avbetalningsplan', 'En överenskommelse om att betala en skuld lite i taget.', 'خطة تقسيط لسداد الدين على دفعات.', 'An agreement to pay a debt in parts.'],
 ].map(([term, sv, ar, en]) => ({ term, sv, ar, en }));
 
+// Letter types a municipality can put a Brevkod (QR) on. Same explanations as in the scanner.
+export const BREVKOD_TYPES = ['kommun_bistand', 'kommun_aktivitet', 'kommun_forskola', 'kallelse', 'faktura', 'beslut'];
+
 // Municipality profiles. A municipality that signs up gets its own profile.
 // Only public switchboard numbers and websites are used here.
 export const KOMMUNER = {
@@ -308,3 +327,10 @@ export const KOMMUNER = {
     },
   },
 };
+
+// Merge the extra languages into the shared content.
+for (const [code, pack] of Object.entries({ fa, ru, uk })) {
+  for (const t of [...LETTER_TYPES, UNKNOWN_TYPE]) if (pack.types[t.id]) t[code] = pack.types[t.id];
+  for (const g of GLOSSARY) if (pack.glossary[g.term]) g[code] = pack.glossary[g.term];
+  for (const k of Object.values(KOMMUNER)) k.help[code] = pack.kommunHelp;
+}

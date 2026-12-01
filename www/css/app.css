@@ -187,3 +187,4 @@ ul.clean{margin:6px 0 0;padding-inline-start:20px;display:flex;flex-direction:co
 @keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
 .actbar{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .actbar .wide{grid-column:1/-1}
+[tabindex="-1"]:focus,[tabindex="-1"]:focus-visible{outline:none}

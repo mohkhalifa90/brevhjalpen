@@ -1,5 +1,6 @@
 // On-device text recognition (Tesseract, Swedish model). Everything stays in the browser / app.
 let workerPromise = null;
+let currentProgress = null;
 const abs = (p) => new URL(p, document.baseURI).href;
 
 function loadScript(src) {
@@ -12,6 +13,7 @@ function loadScript(src) {
 }
 
 async function getWorker(onProgress) {
+  currentProgress = onProgress;
   if (!workerPromise) {
     workerPromise = (async () => {
       await loadScript(abs('vendor/tesseract/tesseract.min.js'));
@@ -19,8 +21,10 @@ async function getWorker(onProgress) {
         workerPath: abs('vendor/tesseract/worker.min.js'),
         corePath: abs('vendor/tesseract/'),
         langPath: abs('vendor/lang'),
-        gzip: true,
-        logger: (m) => onProgress && onProgress(m),
+        // Android packaging unpacks *.gz assets and drops the extension, so the app ships
+        // swe.traineddata while the web version serves the smaller swe.traineddata.gz.
+        gzip: !window.Capacitor,
+        logger: (m) => currentProgress && currentProgress(m),
       });
       await worker.setParameters({ preserve_interword_spaces: '1', user_defined_dpi: '300' });
       return worker;
@@ -65,8 +69,24 @@ export async function prepareImage(file) {
   return c;
 }
 
+// Never hang silently: if the engine reports nothing for a while, stop and say so.
+function watchdog(ms) {
+  let timer, reject;
+  const p = new Promise((_, r) => { reject = r; });
+  const kick = () => { clearTimeout(timer); timer = setTimeout(() => reject(new Error('timeout')), ms); };
+  kick();
+  return { p, kick, stop: () => clearTimeout(timer) };
+}
+
 export async function recognize(canvas, onProgress) {
-  const worker = await getWorker(onProgress);
-  const { data } = await worker.recognize(canvas);
-  return { text: data.text || '', confidence: data.confidence || 0 };
+  const dog = watchdog(60000);
+  const progress = (m) => { dog.kick(); onProgress && onProgress(m); };
+  try {
+    const worker = await Promise.race([getWorker(progress), dog.p]);
+    const { data } = await Promise.race([worker.recognize(canvas), dog.p]);
+    return { text: data.text || '', confidence: data.confidence || 0 };
+  } catch (e) {
+    workerPromise = null;
+    throw e;
+  } finally { dog.stop(); }
 }

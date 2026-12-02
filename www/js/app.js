@@ -4,7 +4,7 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.2.0';
+const VERSION = '0.2.1';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -161,7 +161,7 @@ async function scan(file) {
   } catch (err) {
     if (job.cancelled) return;
     console.error(err);
-    view(`<section class="card proc"><h2>${t('ocrFailed')}</h2><div class="actions"><button class="btn solid" id="again" type="button">${ICON.camera}${t('takePhoto')}</button><a class="btn ghost" href="#/">${t('back')}</a></div></section>`, 'home');
+    view(`<section class="card proc"><h2>${t('ocrFailed')}</h2><p class="small muted" style="margin:0">${esc(String(err && err.message || err).slice(0, 160))}</p><div class="actions"><button class="btn solid" id="again" type="button">${ICON.camera}${t('takePhoto')}</button><a class="btn ghost" href="#/">${t('back')}</a></div></section>`, 'home');
     $('#again').onclick = () => $('#camInput').click();
   } finally { if (busy === job) busy = null; }
 }

@@ -4,9 +4,15 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.2.1';
+const VERSION = '0.3.0';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
+// In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
+const rt = (s) => {
+  if (!RTL.includes(L())) return esc(s);
+  return esc(String(s ?? '').replace(/([A-Za-z0-9ÅÄÖåäö][A-Za-z0-9ÅÄÖåäö.\-/:()]*[A-Za-z0-9ÅÄÖåäö)]|[A-Za-z0-9])/g, '\u0001$1\u0002'))
+    .replace(/\u0001/g, '<bdi>').replace(/\u0002/g, '</bdi>');
+};
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- state ----------
@@ -211,8 +217,16 @@ function renderResult() {
   if (r.bankgiro) rows.push(`<div class="r"><span class="k">${t('bankgiro')}</span><span class="v num">${esc(r.bankgiro)}</span>${copyBtn(r.bankgiro)}</div>`);
   if (r.plusgiro) rows.push(`<div class="r"><span class="k">${t('plusgiro')}</span><span class="v num">${esc(r.plusgiro)}</span>${copyBtn(r.plusgiro)}</div>`);
   if (r.meeting?.place) rows.push(`<div class="r"><span class="k">${t('place')}</span><span class="v" dir="ltr">${esc(r.meeting.place)}</span></div>`);
+  if (r.clinic) rows.push(`<div class="r"><span class="k">${t('clinic')}</span><span class="v" dir="ltr">${esc(r.clinic.name)}${r.clinic.phone ? `<span class="num" style="display:block;font-weight:400">${esc(r.clinic.phone)}</span>` : ''}</span>${r.clinic.phone ? `<a class="btn ghost sm" href="tel:${esc(r.clinic.phone.replace(/[^\d+]/g, ''))}" aria-label="${t('call')} ${esc(r.clinic.phone)}">${ICON.phone}</a>` : ''}</div>`);
   if (r.caseNumber) rows.push(`<div class="r"><span class="k">${t('caseNo')}</span><span class="v num">${esc(r.caseNumber)}</span>${copyBtn(r.caseNumber)}</div>`);
 
+  const kp = r.keyPoints;
+  const hasKp = kp && (kp.headings.length || kp.phones.length || kp.sites.length || kp.actions.length);
+  const keyCard = hasKp ? `<section class="card"><h2>${t('keyPoints')}</h2><p class="small muted" style="margin:-4px 0 10px">${t('keyPointsNote')}</p>
+    ${kp.headings.length ? `<ul class="kp-heads" lang="sv" dir="ltr">${kp.headings.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
+    ${kp.phones.length || kp.sites.length ? `<div class="actions" style="margin:10px 0">${kp.phones.map((p) => `<a class="btn soft sm" href="tel:${esc(p.number.replace(/[^\d+]/g, ''))}" dir="ltr">${ICON.phone}<span><span class="num">${esc(p.number)}</span>${p.label ? ` <span class="kp-lbl">· ${esc(p.label.slice(0, 52))}</span>` : ''}</span></a>`).join('')}${kp.sites.map((u) => `<a class="btn ghost sm" href="https://${esc(u)}" target="_blank" rel="noopener" dir="ltr">${ICON.web}${esc(u)}</a>`).join('')}</div>` : ''}
+    ${kp.actions.length ? `<ul class="kp-acts" lang="sv" dir="ltr">${kp.actions.map((a) => `<li>${highlight(a, r.glossary)}</li>`).join('')}</ul>` : ''}
+  </section>` : '';
   const words = r.glossary?.length ? `<section class="card"><h2>${t('hardWords')}</h2><div class="words">${r.glossary.map((g, i) => `<button class="word" type="button" aria-expanded="false" data-word="${i}">${esc(g.term)}</button>`).join('')}</div><div id="wdef" aria-live="polite"></div></section>` : '';
 
   const senderWeb = r.sender?.web || (r.sender?.id && SENDERS.find((s) => s.id === r.sender.id)?.web);
@@ -234,23 +248,25 @@ function renderResult() {
     <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
     <section class="res-head">
       <span class="chip">${t('from')}: ${esc(r.sender?.name || t('unknownSender'))}</span>
-      <h2 tabindex="-1" id="rTitle">${esc(tt.title)}</h2>
+      <h2 tabindex="-1" id="rTitle">${rt(tt.title)}</h2>
       ${r.type !== UNKNOWN_TYPE && r.confidence < 0.45 ? `<div class="lowconf">${ICON.help.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}${t('lowConfidence')}</div>` : ''}
     </section>
     ${due}
+    ${r.type === UNKNOWN_TYPE ? keyCard : ''}
     <div class="actbar">
       ${key ? `<button class="btn solid wide" type="button" id="calBtn">${ICON.cal}${t('calendar')}</button>` : ''}
-      <button class="btn soft" type="button" id="spkBtn" aria-pressed="false">${ICON.speak}<span>${t('listen')}</span></button>
+      <button class="btn soft" type="button" id="spkBtn" aria-pressed="false" ${canSpeak() ? '' : 'hidden'}>${ICON.speak}<span>${t('listen')}</span></button>
       <button class="btn soft" type="button" id="saveBtn" ${isSaved ? 'disabled' : ''}>${ICON.save}${isSaved ? t('saved') : t('save')}</button>
     </div>
-    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${esc(tt.what)}</p>
+    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${rt(tt.what)}</p>
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(sv.what)}</p></details>` : ''}
     </section>
     <section class="card"><h2>${t('todo')}</h2>
-      <ol class="todo">${tt.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol>
-      <div class="tip">${ICON.bulb}<span>${esc(tt.tip)}</span></div>
-      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${sv.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}
+      <ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol>
+      <div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}
     </section>
+    ${r.type === UNKNOWN_TYPE ? '' : keyCard}
     ${rows.length ? `<section class="card"><h2>${t('details')}</h2><div class="kv">${rows.join('')}</div></section>` : ''}
     ${words}
     ${help}
@@ -331,21 +347,42 @@ function addToCalendar(r, tt, key) {
 }
 
 // ---------- read aloud (on-device voices) ----------
-function stopSpeech() { try { speechSynthesis.cancel(); } catch { /* not supported */ } }
-function speak(btn, r, tt, key) {
-  if (!('speechSynthesis' in window)) return toast('—');
-  if (speechSynthesis.speaking) { stopSpeech(); btn.setAttribute('aria-pressed', 'false'); btn.querySelector('span').textContent = t('listen'); return; }
+const nativeTts = () => window.Capacitor?.Plugins?.TextToSpeech;
+let speaking = false;
+function stopSpeech() {
+  speaking = false;
+  try { nativeTts()?.stop(); } catch { /* ignore */ }
+  try { speechSynthesis.cancel(); } catch { /* not supported */ }
+}
+const canSpeak = () => !!nativeTts() || 'speechSynthesis' in window;
+async function speak(btn, r, tt, key) {
+  const label = btn.querySelector('span');
+  const done = () => { speaking = false; btn.setAttribute('aria-pressed', 'false'); label.textContent = t('listen'); };
+  if (speaking) { stopSpeech(); done(); return; }
   const parts = [tt.title + '.', tt.what];
   if (key) parts.push(`${key.label}: ${fmtDate(key.iso)}${key.time ? ', ' + t('at') + ' ' + key.time : ''}. ${relText(r.daysLeft)}.`);
   parts.push(t('todo'), ...tt.todo, tt.tip);
-  const u = new SpeechSynthesisUtterance(parts.join(' '));
-  const lang = L();
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.toLowerCase().startsWith(lang));
-  u.lang = voice?.lang || LOCALES[L()].split('-u-')[0];
+  const text = parts.join(' ');
+  const lang = LOCALES[L()];
+  speaking = true; btn.setAttribute('aria-pressed', 'true'); label.textContent = t('stop');
+  const tts = nativeTts();
+  if (tts) {
+    try {
+      const { supported } = await tts.isLanguageSupported({ lang }).catch(() => ({ supported: true }));
+      if (!supported) { done(); return toast(t('noVoice')); }
+      await tts.speak({ text, lang, rate: 0.95 });
+    } catch { toast(t('noVoice')); }
+    return done();
+  }
+  if (!('speechSynthesis' in window)) { done(); return toast(t('noVoice')); }
+  const voices = speechSynthesis.getVoices();
+  const voice = voices.find((v) => v.lang.toLowerCase().startsWith(L()));
+  if (voices.length && !voice) { done(); return toast(t('noVoice')); }
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = voice?.lang || lang;
   if (voice) u.voice = voice;
   u.rate = 0.92;
-  u.onend = u.onerror = () => { btn.setAttribute('aria-pressed', 'false'); btn.querySelector('span').textContent = t('listen'); };
-  btn.setAttribute('aria-pressed', 'true'); btn.querySelector('span').textContent = t('stop');
+  u.onend = u.onerror = done;
   speechSynthesis.speak(u);
 }
 
@@ -393,10 +430,10 @@ function typeView(id) {
   const ty = typeById(id), tt = typeText(ty), showSv = L() !== 'sv';
   view(`<div style="display:contents">
     <a class="back" href="#/typer">${ICON.back}${t('navTypes')}</a>
-    <h2 style="margin:0;font-size:1.35rem" tabindex="-1" id="tyT">${esc(tt.title)}</h2>
-    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${esc(tt.what)}</p>${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(ty.sv.what)}</p></details>` : ''}</section>
-    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${esc(tt.tip)}</span></div>
-      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}</section>
+    <h2 style="margin:0;font-size:1.35rem" tabindex="-1" id="tyT">${rt(tt.title)}</h2>
+    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${rt(tt.what)}</p>${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(ty.sv.what)}</p></details>` : ''}</section>
+    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}</section>
     <p class="disc">${t('disclaimer')}</p>
   </div>`, 'typer');
   $('#tyT').focus({ preventScroll: true });
@@ -422,12 +459,12 @@ function kodView(kId, typeId) {
     <section class="res-head">
       <span class="chip">${ICON.mail.replace('<svg', '<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"')}${esc(t('kodFrom', kommun.name))}</span>
       ${langChips()}
-      <h2 tabindex="-1" id="kTitle">${esc(tt.title)}</h2>
+      <h2 tabindex="-1" id="kTitle">${rt(tt.title)}</h2>
     </section>
-    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${esc(tt.what)}</p>
+    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${rt(tt.what)}</p>
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(ty.sv.what)}</p></details>` : ''}</section>
-    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${esc(tt.tip)}</span></div>
-      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></details>` : ''}</section>
+    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>
+      ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}</section>
     <p class="lowconf" style="color:var(--brand);background:var(--brand-soft)">${ICON.cal.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}${t('kodNote')}</p>
     <section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>
     <a class="btn ghost" href="#/">${ICON.camera}${t('kodOther')}</a>
@@ -452,7 +489,7 @@ async function genView() {
       <div class="actions" style="margin-top:14px"><button class="btn solid" type="button" id="gDl">${ICON.save}${t('genDownload')}</button><button class="btn soft" type="button" id="gCopy">${ICON.copy}${t('genCopy')}</button><a class="btn ghost" id="gOpen" href="#">${ICON.web}${t('genOpen')}</a></div>
       <p class="small muted num" id="gUrl" style="margin:10px 0 0;overflow-wrap:anywhere;text-align:start"></p>
     </section>
-    <section class="card"><ol class="todo">${T[L()].genSteps.map((s) => `<li>${esc(s)}</li>`).join('')}</ol></section>
+    <section class="card"><ol class="todo">${T[L()].genSteps.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></section>
   </div>`, 'mer');
   $('#gK').value = st.k;
   const makeQr = (url) => { const q = qrcode(0, 'M'); q.addData(url); q.make(); return q; };

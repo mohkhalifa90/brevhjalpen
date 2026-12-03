@@ -99,3 +99,47 @@ test('Activity letter is recognised', () => {
   assert.equal(r.type.id, 'kommun_aktivitet');
   assert.equal(r.meeting.iso, '2026-12-08');
 });
+
+// Real OCR output from a phone photo of a 1177 letter (name and address replaced).
+const LISTNING = `Ingår I
+177 |Bjrs Vårdval
+A glon Västmanland
+ARDGUIDEN Västmanland 2025-09-18
+72345 Västerås
+Exempelgatan 1 Lgh 1001 VÄSTERÅS
+Ett kort brev om din vårdcentral
+Hej och välkommen till Västmanland! Det här brevet får du för att du nyligen har
+flyttat hit.
+> Du har blivit listad på en vårdcentral
+Du (eller ditt barn) har blivit listad på en vårdcentral. Att vara listad innebär att det
+är dit du ska vända dig när du behöver vård.
+| OR Du är listad hos Capio Vårdcentral Vallby, 021-3601000.
+Enklaste sättet att hitta kontaktuppgifter och mer information är att gå in på
+| j 1177.se, klicka på fliken sök mottagning och skriva in namnet på din vårdcentral.
+2 > Du kan byta vårdcentral
+Om du vill byta vårdcentral listar du enklast om dig genom att logga in på 1177.se
+och använda e-tjänsten ändra vårdval: Om du'iinte vilkanvända e-tjänsten finnsdärs=- RNE og
+en vårdvalsblankett som du fyller i och skickar in till Ekonomiservice, Region
+Västmanland.
+3 Råd om hälsa och vård via telefon och 1177.se
+Om du vill boka en tid vänder du dig direkt till din vårdcentral. Om du behöver
+information och rådgivning kan du ringa till din vårdcentral men också till
+Sjukvårdsrådgivningen på nummer 1177 eller gå in på 1177.se, 1177 Vårdguiden |
+är hela Sveriges samlingsplats för information och tjänster inom hälsa och vård.
+Vid akuta fall ringer du direkt till 112. RR`;
+
+test('1177 listing letter is not mistaken for an appointment', () => {
+  const r = analyze(LISTNING, { today });
+  assert.equal(r.type.id, 'vard_listning');
+  assert.equal(r.meeting, null);
+  assert.deepEqual(r.clinic, { name: 'Capio Vårdcentral Vallby', phone: '021-3601000' });
+  const nums = r.keyPoints.phones.map((p) => p.number);
+  assert.ok(nums.includes('021-3601000') && nums.includes('1177') && nums.includes('112'), nums.join());
+  assert.ok(r.keyPoints.sites.includes('1177.se'));
+  assert.ok(r.keyPoints.actions.length >= 2, JSON.stringify(r.keyPoints.actions));
+});
+
+test('A letter that only mentions booking is not an appointment', () => {
+  const r = analyze('Vårdcentralen Exempelby\nOm du vill boka en tid ringer du oss. Mottagningen har öppet vardagar.', { today });
+  assert.notEqual(r.type.id, 'vard_kallelse');
+});

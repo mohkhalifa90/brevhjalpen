@@ -8,6 +8,7 @@ export const RTL = ['ar', 'fa'];
 
 export const T = {
   sv: {
+    keyPoints: 'Viktigt i ditt brev', keyPointsNote: 'Hämtat direkt ur ditt brev. Meningarna visas på svenska.', clinic: 'Din vårdcentral', noVoice: 'Telefonen har ingen röst för det här språket.',
     reviewNote: 'Översättningarna till persiska, ryska och ukrainska granskas av modersmålstalare under piloten.',
     skip: 'Hoppa till innehållet',
     kodLabel: 'Brevkoden', kodFrom: (k) => `Brev från ${k}`, kodChooseLang: 'Välj språk',
@@ -62,6 +63,7 @@ export const T = {
     reminder: 'Påminnelse', calTitle: (t) => `Brev: ${t}`,
   },
   ar: {
+    keyPoints: 'المهم في رسالتك', keyPointsNote: 'مأخوذ مباشرة من رسالتك. الجمل معروضة بالسويدية.', clinic: 'مركزك الصحي', noVoice: 'لا يوجد في الهاتف صوت لهذه اللغة.',
     reviewNote: 'تتم مراجعة الترجمات الفارسية والروسية والأوكرانية من متحدثين أصليين خلال الفترة التجريبية.',
     skip: 'انتقل إلى المحتوى',
     kodLabel: 'Brevkoden', kodFrom: (k) => `رسالة من ${k}`, kodChooseLang: 'اختر اللغة',
@@ -116,6 +118,7 @@ export const T = {
     reminder: 'تذكير', calTitle: (t) => `رسالة: ${t}`,
   },
   en: {
+    keyPoints: 'Important in your letter', keyPointsNote: 'Taken directly from your letter. Sentences are shown in Swedish.', clinic: 'Your health centre', noVoice: 'The phone has no voice for this language.',
     reviewNote: 'The Persian, Russian and Ukrainian translations are being reviewed by native speakers during the pilot.',
     skip: 'Skip to content',
     kodLabel: 'Brevkoden', kodFrom: (k) => `Letter from ${k}`, kodChooseLang: 'Choose language',

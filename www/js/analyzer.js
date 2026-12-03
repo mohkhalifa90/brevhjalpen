@@ -134,13 +134,16 @@ function detectSender(text) {
   return best;
 }
 
-function detectType(text, sender) {
+function detectType(text, sender, hasMeeting) {
   let best = null;
   for (const t of LETTER_TYPES) {
     let score = 0;
     for (const [re, w] of t.match) if (re.test(text)) score += w;
     if (t.sender && sender && t.sender === sender.id) score += 2;
     if (t.sender && sender && t.sender !== sender.id) score -= 3;
+    // An appointment letter must contain an appointment. Without a date and a time,
+    // it is safer to say "we don't know" than to explain the wrong letter.
+    if (t.actions.includes('attend') && !hasMeeting) score -= 6;
     if (!best || score > best.score) best = { type: t, score };
   }
   if (!best || best.score < 3) return { type: UNKNOWN_TYPE, confidence: 0 };
@@ -154,13 +157,58 @@ function findGlossary(text) {
   return hits.filter((g) => !hits.some((o) => o !== g && o.term.toLowerCase().includes(g.term.toLowerCase())));
 }
 
+// Facts taken from the letter itself, so the reader gets something real even when
+// the letter type is unknown: phone numbers, websites and sentences that ask for action.
+const ACTION_RE = /\b(ring|ringer|kontakta|logga in|loggar in|skicka|skickar|betala|betalar|svara|svarar|boka|bokar|avboka|fyll i|fyller i|ta med|byt|byta|lista om|listar om|v[äa]lj|anm[äa]l|ans[öo]k|beh[öo]ver du|du ska|du m[åa]ste|senast)\b/i;
+export function keyPoints(rawText) {
+  // Drop typical OCR noise: table bars and stray 1–2 letter fragments at line starts.
+  const text = rawText.split('\n').map((l) => l.replace(/[|¦]/g, ' ').replace(/^\s*(?:[A-Za-z]{1,2}\s+)+(?=[A-ZÅÄÖ0-9])/, '').replace(/\s+/g, ' ').trim()).join('\n');
+  const phones = [];
+  const seen = new Set();
+  for (const line of text.split('\n')) {
+    const re = /(?<![\d-])((?:0\d{1,3}|\+46\s?\d{1,3})[- ]?\d{2,3}(?:[ -]?\d{2,4}){1,3}|1177|112)(?![\d-]|\.se)/g;
+    let m;
+    while ((m = re.exec(line))) {
+      const num = m[1].trim();
+      const key = num.replace(/\D/g, '');
+      if (seen.has(key) || key.length < 3 || (key.length > 4 && key.length < 7)) continue;
+      // Skip things that look like dates, personal numbers or postcodes.
+      if (/^(19|20)\d{6}/.test(key) || /^\d{3}\s?\d{2}$/.test(num)) continue;
+      seen.add(key);
+      const ctx = line.slice(0, m.index).replace(/[|>*•]+/g, ' ').replace(/\s+/g, ' ').trim().split(/[.:;]/).pop().trim().slice(-60);
+      phones.push({ number: num, label: ctx.replace(/(på )?nummer$|telefon(nummer)?:?$|tel\.?:?$|,$/i, '').trim() });
+    }
+  }
+  const sites = [...new Set((text.match(/\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.se\b/gi) || []).map((x) => x.toLowerCase()))].slice(0, 4);
+  // Headings: lines marked with ">" or a step number ("2 > ...", "3 Råd ..."), as many letters use.
+  const lines = text.split('\n');
+  const headings = [];
+  const isHeading = (l) => /^(\d\s*)?>\s*\S/.test(l) || /^\d\s+[A-ZÅÄÖ].{8,70}[^.!?,]$/.test(l);
+  for (const l of lines) if (isHeading(l)) {
+    const h = l.replace(/^(\d\s*)?>?\s*/, '').replace(/\s+\S{1,3}$/, (m) => (/^\s+[a-zåäö]{2,3}$/.test(m) ? m : '')).trim();
+    if (h.length >= 10 && h.length <= 80 && (h.match(/[^\w\s.,:;!?()\-åäöÅÄÖ/]/g) || []).length < 2) headings.push(h);
+  }
+  // Sentences: break at headings and at short lines that end without punctuation before a capital letter.
+  let flow = '';
+  lines.forEach((l, i) => {
+    const next = lines[i + 1] || '';
+    const hardBreak = isHeading(l) || isHeading(next) || (l.length < 60 && !/[.!?:,]$/.test(l) && /^[A-ZÅÄÖ]/.test(next));
+    flow += l + (hardBreak ? '\n\n' : ' ');
+  });
+  const sentences = flow.split(/\n\n+|(?<=[.!?:])\s+(?=[A-ZÅÄÖ])/)
+    .map((x) => x.replace(/\s+/g, ' ').replace(/^[^A-Za-zÅÄÖåäö0-9]+/, '').trim())
+    .filter((x) => x.length >= 25 && x.length <= 260 && ACTION_RE.test(x) && !isHeading(x) && !/[=_]|\w'\w/.test(x) && (x.match(/[^\w\s.,:;!?()\-åäöÅÄÖ/]/g) || []).length < 3);
+  return { headings: [...new Set(headings)].slice(0, 6), phones: phones.slice(0, 5), sites, actions: [...new Set(sentences)].slice(0, 5) };
+}
+
 export function analyze(rawText, { today = new Date() } = {}) {
   const text = normalize(rawText);
   const masked = maskPersonnummer(text);
   const sender = detectSender(text);
-  const { type, confidence } = detectType(text, sender);
-
   const dates = findDates(text, today).map((d) => ({ ...d, kind: classifyDate(text, d), iso: toISO(d.date) }));
+  const hasMeeting = dates.some((d) => d.kind === 'meeting' && daysBetween(today, d.date) >= -1)
+    && /\bkl(?:ockan|\.)?\s*\d{1,2}[.:]\d{2}|\btid\s*:?\s*\d{1,2}[.:]\d{2}/i.test(text);
+  const { type, confidence } = detectType(text, sender, hasMeeting);
   const letterDate = dates.find((d) => d.kind === 'letter')?.date || null;
 
   let deadline = null;
@@ -198,6 +246,8 @@ export function analyze(rawText, { today = new Date() } = {}) {
   const caseNumber = grab(text, /(?:[äa]rendenummer|m[åa]lnummer|[äa]rendenr|[äa]rende|diarienummer|dnr|referensnummer|v[åa]r referens|beslutsnummer)\.?\s*:?\s*([A-ZÅÄÖ0-9][A-ZÅÄÖa-zåäö0-9\-/.]{3,24})/i);
   const phone = grab(text, /\b(?:telefon|tel|ring)\.?\s*:?\s*((?:0\d{1,3}|\+46\s?\d{1,3})[- ]?\d{2,3}[ -]?\d{2,3}[ -]?\d{0,3})/i);
 
+  const listed = text.match(/listad (?:hos|p[åa]) ([A-ZÅÄÖ][^,\n]{2,60}?)(?:\s*,\s*((?:0\d{1,3})[- ]?\d[\d ]{4,10}\d))?(?:[.\n]|$)/);
+  const clinic = listed ? { name: listed[1].trim(), phone: listed[2] ? listed[2].trim() : null } : null;
   const action = type.actions[0];
   let daysLeft = null, urgency = 'low';
   const keyDate = deadline?.date || meeting?.date;
@@ -216,5 +266,7 @@ export function analyze(rawText, { today = new Date() } = {}) {
     daysLeft, urgency,
     dates: dates.map(({ iso, kind, raw }) => ({ iso, kind, raw })),
     glossary: findGlossary(text),
+    clinic,
+    keyPoints: keyPoints(maskPersonnummer(text)),
   };
 }

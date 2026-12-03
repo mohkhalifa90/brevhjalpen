@@ -143,3 +143,12 @@ test('A letter that only mentions booking is not an appointment', () => {
   const r = analyze('Vårdcentralen Exempelby\nOm du vill boka en tid ringer du oss. Mottagningen har öppet vardagar.', { today });
   assert.notEqual(r.type.id, 'vard_kallelse');
 });
+
+test('Official guidance exists in every language and points to official sites', async () => {
+  const { OFFICIAL } = await import('../www/js/content.js');
+  for (const [id, o] of Object.entries(OFFICIAL)) {
+    assert.ok(LETTER_TYPES.some((t) => t.id === id), id);
+    assert.match(o.url, /^https:\/\/(www\.)?(kronofogden|forsakringskassan|skatteverket)\.se\//);
+    for (const l of ALL) assert.ok(o.where[l], `${id} ${l}`);
+  }
+});

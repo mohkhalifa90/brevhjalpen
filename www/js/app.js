@@ -1,16 +1,16 @@
 // Brevhjälpen – app shell, views and interactions.
 import { T, LOCALES, LANGS, RTL, IN_REVIEW } from './i18n.js';
 import { analyze, toISO, daysBetween } from './analyzer.js';
-import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES } from './content.js';
+import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.3.0';
+const VERSION = '0.3.1';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
 const rt = (s) => {
   if (!RTL.includes(L())) return esc(s);
-  return esc(String(s ?? '').replace(/([A-Za-z0-9ÅÄÖåäö][A-Za-z0-9ÅÄÖåäö.\-/:()]*[A-Za-z0-9ÅÄÖåäö)]|[A-Za-z0-9])/g, '\u0001$1\u0002'))
+  return esc(String(s ?? '').replace(/([A-Za-z0-9ÅÄÖåäö][A-Za-z0-9ÅÄÖåäö.\-/:]*[A-Za-z0-9ÅÄÖåäö]|[A-Za-z0-9ÅÄÖåäö])/g, '\u0001$1\u0002'))
     .replace(/\u0001/g, '<bdi>').replace(/\u0002/g, '</bdi>');
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -172,6 +172,14 @@ async function scan(file) {
   } finally { if (busy === job) busy = null; }
 }
 
+// ---------- official guidance for a letter type ----------
+function officialHtml(typeId) {
+  const o = OFFICIAL[typeId];
+  if (!o) return '';
+  return `<div class="official"><div><b>${t('whereToLook')}</b><p style="margin:2px 0 0">${rt(o.where[L()] || o.where.en)}</p></div>
+    <a class="btn ghost sm" href="${esc(o.url)}" target="_blank" rel="noopener">${ICON.web}<span>${t('officialInfo')}: <span dir="ltr">${esc(o.name.split(':')[0])}</span></span></a></div>`;
+}
+
 // ---------- result ----------
 function typeById(id) { return LETTER_TYPES.find((x) => x.id === id) || UNKNOWN_TYPE; }
 function relText(n) { return n < 0 ? t('daysAgo', -n) : n === 0 ? t('today') : n === 1 ? t('tomorrow') : t('inDays', n); }
@@ -264,6 +272,7 @@ function renderResult() {
     <section class="card"><h2>${t('todo')}</h2>
       <ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol>
       <div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>
+      ${officialHtml(r.type.id)}
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}
     </section>
     ${r.type === UNKNOWN_TYPE ? '' : keyCard}
@@ -432,7 +441,7 @@ function typeView(id) {
     <a class="back" href="#/typer">${ICON.back}${t('navTypes')}</a>
     <h2 style="margin:0;font-size:1.35rem" tabindex="-1" id="tyT">${rt(tt.title)}</h2>
     <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${rt(tt.what)}</p>${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(ty.sv.what)}</p></details>` : ''}</section>
-    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>
+    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>${officialHtml(ty.id)}
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}</section>
     <p class="disc">${t('disclaimer')}</p>
   </div>`, 'typer');
@@ -463,7 +472,7 @@ function kodView(kId, typeId) {
     </section>
     <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${rt(tt.what)}</p>
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(ty.sv.what)}</p></details>` : ''}</section>
-    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>
+    <section class="card"><h2>${t('todo')}</h2><ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol><div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>${officialHtml(ty.id)}
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${ty.sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}</section>
     <p class="lowconf" style="color:var(--brand);background:var(--brand-soft)">${ICON.cal.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}${t('kodNote')}</p>
     <section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>

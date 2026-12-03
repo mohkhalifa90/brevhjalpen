@@ -131,13 +131,13 @@ export const LETTER_TYPES = [
     id: 'kfm_forelaggande', sender: 'kfm', urgent: true, actions: ['reply', 'pay'],
     match: [[/betalningsf[öo]rel[äa]ggande|ans[öo]kan om betalningsf[öo]rel[äa]ggande/i, 6], [/kronofogden/i, 2], [/bestrida|bestridande/i, 2]],
     sv: { title: 'Kronofogden: någon kräver dig på pengar', what: 'Ett företag eller en person har bett Kronofogden om hjälp att få betalt av dig. Detta är allvarligt och du måste agera.',
-      todo: ['Om skulden stämmer: betala direkt till den som kräver dig och kontakta dem.', 'Om skulden inte stämmer: säg emot (bestrid) till Kronofogden före sista dagen i brevet.', 'Gör ingenting = Kronofogden kan besluta att du ska betala. Då kan du få en betalningsanmärkning.'],
+      todo: ['Bekräfta till Kronofogden att du har tagit emot brevet. I brevet står hur du gör.', 'Om skulden stämmer: betala till den som kräver dig. Om den inte stämmer: säg emot (bestrid) skriftligt till Kronofogden före sista dagen i brevet.', 'Gör ingenting = Kronofogden kan besluta att du ska betala. Då kan du få en betalningsanmärkning.'],
       tip: 'Du kan få gratis hjälp av kommunens budget- och skuldrådgivning.' },
     ar: { title: 'Kronofogden: شخص يطالبك بمال', what: 'شركة أو شخص طلب من هيئة تحصيل الديون (Kronofogden) المساعدة في تحصيل مال منك. هذا أمر جدي ويجب أن تتصرف.',
-      todo: ['إذا كان الدين صحيحاً: ادفع مباشرة لمن يطالبك وتواصل معه.', 'إذا كان الدين غير صحيح: اعترض (bestrida) لدى Kronofogden قبل آخر موعد في الرسالة.', 'إذا لم تفعل شيئاً، قد تقرر Kronofogden أن عليك الدفع، وقد تحصل على ملاحظة سلبية في سجلك الائتماني (betalningsanmärkning).'],
+      todo: ['أكّد لـ Kronofogden أنك استلمت الرسالة. طريقة ذلك مكتوبة في الرسالة.', 'إذا كان الدين صحيحاً: ادفع لمن يطالبك. إذا كان غير صحيح: اعترض (bestrida) كتابياً لدى Kronofogden قبل آخر موعد في الرسالة.', 'إذا لم تفعل شيئاً، قد تقرر Kronofogden أن عليك الدفع، وقد تحصل على ملاحظة سلبية في سجلك الائتماني (betalningsanmärkning).'],
       tip: 'يمكنك الحصول على مساعدة مجانية من خدمة الاستشارات المالية والديون في البلدية.' },
     en: { title: 'Kronofogden: someone is claiming money from you', what: 'A company or person has asked the Enforcement Authority (Kronofogden) for help to get paid by you. This is serious and you must act.',
-      todo: ['If the debt is correct: pay the creditor directly and contact them.', 'If the debt is not correct: dispute it (bestrida) with Kronofogden before the last date in the letter.', 'Doing nothing means Kronofogden can decide that you must pay, and you can get a payment remark (betalningsanmärkning).'],
+      todo: ['Confirm to Kronofogden that you have received the letter. The letter says how.', 'If the debt is correct: pay the creditor. If it is not: dispute it (bestrida) in writing to Kronofogden before the last date in the letter.', 'Doing nothing means Kronofogden can decide that you must pay, and you can get a payment remark (betalningsanmärkning).'],
       tip: 'Your municipality offers free budget and debt advice.' },
   },
   {
@@ -318,6 +318,13 @@ export const GLOSSARY = [
 ].map(([term, sv, ar, en]) => ({ term, sv, ar, en }));
 
 // Letter types a municipality can put a Brevkod (QR) on. Same explanations as in the scanner.
+// Official pages from the sender that back up an explanation, and where in the letter to look.
+export const OFFICIAL = {
+  kfm_forelaggande: { name: 'Kronofogden: Brev om betalningsföreläggande', url: 'https://www.kronofogden.se/download/18.154378ad168e08466a76b5/1550046000688/Brev_om_betalningsf%C3%B6rel%C3%A4ggande.pdf', where: {'sv': 'Målnumret står i brevet. Skriv det och ditt personnummer när du svarar eller bestrider.', 'en': 'The case number (målnummer) is in the letter. Write it and your personal identity number when you reply or dispute.', 'ar': 'رقم القضية (målnummer) مكتوب في الرسالة. اكتبه مع رقمك الشخصي عندما ترد أو تعترض.', 'fa': 'شمارهٔ پرونده (målnummer) در نامه نوشته شده است. هنگام پاسخ یا اعتراض، آن را همراه شمارهٔ شخصی خود بنویسید.', 'ru': 'Номер дела (målnummer) указан в письме. Укажите его и свой персональный номер, когда отвечаете или оспариваете.', 'uk': 'Номер справи (målnummer) зазначено в листі. Вкажіть його і свій персональний номер, коли відповідаєте або оскаржуєте.'} },
+  fk_beslut: { name: 'Försäkringskassan: När du tycker att vi har gjort fel', url: 'https://www.forsakringskassan.se/om-forsakringskassan/nar-du-tycker-att-forsakringskassan-har-gjort-fel', where: {'sv': 'Om du kan begära omprövning står det i slutet av beslutet.', 'en': 'If you can ask for a review, it says so at the end of the decision.', 'ar': 'إذا كان من حقك طلب إعادة النظر، فستجد ذلك مكتوباً في آخر القرار.', 'fa': 'اگر بتوانید درخواست بازبینی کنید، در پایان تصمیم نوشته شده است.', 'ru': 'Если можно попросить пересмотр, об этом написано в конце решения.', 'uk': 'Якщо можна попросити перегляд, про це написано в кінці рішення.'} },
+  skv_slutskatt: { name: 'Skatteverket: Betala kvarskatt', url: 'https://www.skatteverket.se/betalakvarskatt', where: {'sv': 'Hur mycket du ska betala och när pengarna senast ska finnas på ditt skattekonto står i slutskattebeskedet.', 'en': 'How much to pay, and when the money must be on your tax account at the latest, is shown in the final tax statement.', 'ar': 'المبلغ المطلوب وآخر موعد يجب أن يصل فيه المال إلى حسابك الضريبي مكتوبان في إشعار الضريبة النهائية.', 'fa': 'مبلغ قابل پرداخت و آخرین زمانی که پول باید در حساب مالیاتی شما باشد، در اعلام مالیات نهایی نوشته شده است.', 'ru': 'Сколько платить и когда деньги должны поступить на налоговый счёт, указано в уведомлении об окончательном налоге.', 'uk': 'Скільки платити і коли гроші мають надійти на податковий рахунок, зазначено в повідомленні про остаточний податок.'} },
+};
+
 export const BREVKOD_TYPES = ['kommun_bistand', 'kommun_aktivitet', 'kommun_forskola', 'kallelse', 'faktura', 'beslut'];
 
 // Municipality profiles. A municipality that signs up gets its own profile.

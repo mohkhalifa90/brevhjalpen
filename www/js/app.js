@@ -4,7 +4,7 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.3.1';
+const VERSION = '0.3.2';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -266,6 +266,7 @@ function renderResult() {
       <button class="btn soft" type="button" id="spkBtn" aria-pressed="false" ${canSpeak() ? '' : 'hidden'}>${ICON.speak}<span>${t('listen')}</span></button>
       <button class="btn soft" type="button" id="saveBtn" ${isSaved ? 'disabled' : ''}>${ICON.save}${isSaved ? t('saved') : t('save')}</button>
     </div>
+    <div id="voiceHelp" aria-live="polite"></div>
     <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${rt(tt.what)}</p>
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(sv.what)}</p></details>` : ''}
     </section>
@@ -364,6 +365,25 @@ function stopSpeech() {
   try { speechSynthesis.cancel(); } catch { /* not supported */ }
 }
 const canSpeak = () => !!nativeTts() || 'speechSynthesis' in window;
+const voiceSetup = () => window.Capacitor?.Plugins?.VoiceSetup;
+// The phone lacks a voice for the chosen language: explain and offer a one-tap way to download it.
+function showVoiceHelp() {
+  const box = $('#voiceHelp');
+  if (!box) return toast(t('noVoice'));
+  const canInstall = !!voiceSetup();
+  box.innerHTML = `<div class="voicehelp" role="status">
+    <p><b>${t('noVoice')}</b> ${t(canInstall ? 'voiceHelp' : 'voiceHelpWeb')}</p>
+    ${canInstall ? `<button class="btn solid" type="button" id="voiceInstall">${ICON.speak}<span>${t('installVoice')}</span></button>` : ''}
+  </div>`;
+  if (!canInstall) return;
+  $('#voiceInstall').onclick = async () => {
+    try {
+      const { opened } = await voiceSetup().install();
+      box.querySelector('p').textContent = t(opened === 'settings' ? 'voiceAfterSettings' : 'voiceAfterInstall');
+      $('#voiceInstall').remove();
+    } catch { toast(t('voiceHelpWeb')); }
+  };
+}
 async function speak(btn, r, tt, key) {
   const label = btn.querySelector('span');
   const done = () => { speaking = false; btn.setAttribute('aria-pressed', 'false'); label.textContent = t('listen'); };
@@ -378,15 +398,16 @@ async function speak(btn, r, tt, key) {
   if (tts) {
     try {
       const { supported } = await tts.isLanguageSupported({ lang }).catch(() => ({ supported: true }));
-      if (!supported) { done(); return toast(t('noVoice')); }
+      if (!supported) { done(); return showVoiceHelp(); }
+      const vh = $('#voiceHelp'); if (vh) vh.innerHTML = '';
       await tts.speak({ text, lang, rate: 0.95 });
-    } catch { toast(t('noVoice')); }
+    } catch { if (speaking) showVoiceHelp(); }
     return done();
   }
   if (!('speechSynthesis' in window)) { done(); return toast(t('noVoice')); }
   const voices = speechSynthesis.getVoices();
   const voice = voices.find((v) => v.lang.toLowerCase().startsWith(L()));
-  if (voices.length && !voice) { done(); return toast(t('noVoice')); }
+  if (voices.length && !voice) { done(); return showVoiceHelp(); }
   const u = new SpeechSynthesisUtterance(text);
   u.lang = voice?.lang || lang;
   if (voice) u.voice = voice;

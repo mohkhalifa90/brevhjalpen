@@ -9,7 +9,7 @@ export const RTL = ['ar', 'fa'];
 export const T = {
   sv: {
     officialInfo: 'Officiell information', whereToLook: 'Titta i ditt brev',
-    keyPoints: 'Viktigt i ditt brev', keyPointsNote: 'Hämtat direkt ur ditt brev. Meningarna visas på svenska.', clinic: 'Din vårdcentral', noVoice: 'Telefonen har ingen röst för det här språket.',
+    keyPoints: 'Viktigt i ditt brev', keyPointsNote: 'Hämtat direkt ur ditt brev. Meningarna visas på svenska.', clinic: 'Din vårdcentral', noVoice: 'Telefonen har ingen röst för det här språket.', voiceHelp: 'Tryck på knappen och ladda ned rösten i telefonens inställningar. Kom sedan tillbaka och tryck på Lyssna igen.', voiceHelpWeb: 'Lägg till rösten under Text till tal i telefonens inställningar.', installVoice: 'Ladda ned rösten', voiceAfterInstall: 'Välj språket och ladda ned rösten. Kom sedan tillbaka och tryck på Lyssna.', voiceAfterSettings: 'Öppna motorns inställningar (kugghjulet), välj Installera röstdata och ladda ned språket. Kom sedan tillbaka och tryck på Lyssna.',
     reviewNote: 'Översättningarna till persiska, ryska och ukrainska granskas av modersmålstalare under piloten.',
     skip: 'Hoppa till innehållet',
     kodLabel: 'Brevkoden', kodFrom: (k) => `Brev från ${k}`, kodChooseLang: 'Välj språk',
@@ -65,7 +65,7 @@ export const T = {
   },
   ar: {
     officialInfo: 'معلومات رسمية', whereToLook: 'انظر في رسالتك',
-    keyPoints: 'المهم في رسالتك', keyPointsNote: 'مأخوذ مباشرة من رسالتك. الجمل معروضة بالسويدية.', clinic: 'مركزك الصحي', noVoice: 'لا يوجد في الهاتف صوت لهذه اللغة.',
+    keyPoints: 'المهم في رسالتك', keyPointsNote: 'مأخوذ مباشرة من رسالتك. الجمل معروضة بالسويدية.', clinic: 'مركزك الصحي', noVoice: 'لا يوجد في الهاتف صوت لهذه اللغة.', voiceHelp: 'اضغط الزر ونزّل الصوت من إعدادات الهاتف، ثم ارجع واضغط «استمع» مرة أخرى.', voiceHelpWeb: 'أضف الصوت من «تحويل النص إلى كلام» في إعدادات الهاتف.', installVoice: 'تنزيل الصوت', voiceAfterInstall: 'اختر اللغة ونزّل الصوت، ثم ارجع واضغط «استمع».', voiceAfterSettings: 'افتح إعدادات المحرك (رمز الترس)، واختر «تثبيت بيانات الصوت» ونزّل اللغة، ثم ارجع واضغط «استمع».',
     reviewNote: 'تتم مراجعة الترجمات الفارسية والروسية والأوكرانية من متحدثين أصليين خلال الفترة التجريبية.',
     skip: 'انتقل إلى المحتوى',
     kodLabel: 'Brevkoden', kodFrom: (k) => `رسالة من ${k}`, kodChooseLang: 'اختر اللغة',
@@ -121,7 +121,7 @@ export const T = {
   },
   en: {
     officialInfo: 'Official information', whereToLook: 'Look in your letter',
-    keyPoints: 'Important in your letter', keyPointsNote: 'Taken directly from your letter. Sentences are shown in Swedish.', clinic: 'Your health centre', noVoice: 'The phone has no voice for this language.',
+    keyPoints: 'Important in your letter', keyPointsNote: 'Taken directly from your letter. Sentences are shown in Swedish.', clinic: 'Your health centre', noVoice: 'The phone has no voice for this language.', voiceHelp: 'Tap the button and download the voice in the phone settings. Then come back and tap Listen again.', voiceHelpWeb: 'Add the voice under Text-to-speech in the phone settings.', installVoice: 'Download the voice', voiceAfterInstall: 'Choose the language and download the voice. Then come back and tap Listen.', voiceAfterSettings: 'Open the engine settings (the gear icon), choose Install voice data and download the language. Then come back and tap Listen.',
     reviewNote: 'The Persian, Russian and Ukrainian translations are being reviewed by native speakers during the pilot.',
     skip: 'Skip to content',
     kodLabel: 'Brevkoden', kodFrom: (k) => `Letter from ${k}`, kodChooseLang: 'Choose language',

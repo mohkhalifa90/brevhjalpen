@@ -214,3 +214,7 @@ ul.clean{margin:6px 0 0;padding-inline-start:20px;display:flex;flex-direction:co
 .official{display:flex;flex-direction:column;gap:10px;margin-top:12px;padding:12px 14px;border-radius:12px;border:1px solid var(--line)}
 .official b{font-size:.85rem;color:var(--brand)}
 .official .btn{align-self:flex-start}
+
+.voicehelp{background:var(--med-soft);border:1px solid var(--sun);border-radius:14px;padding:12px 14px;margin:0 0 14px;color:var(--ink)}
+.voicehelp p{margin:0 0 10px;line-height:1.5}
+.voicehelp p:last-child{margin:0}

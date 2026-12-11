@@ -4,7 +4,7 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.3.2';
+const VERSION = '0.3.3';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -226,6 +226,8 @@ function renderResult() {
   if (r.plusgiro) rows.push(`<div class="r"><span class="k">${t('plusgiro')}</span><span class="v num">${esc(r.plusgiro)}</span>${copyBtn(r.plusgiro)}</div>`);
   if (r.meeting?.place) rows.push(`<div class="r"><span class="k">${t('place')}</span><span class="v" dir="ltr">${esc(r.meeting.place)}</span></div>`);
   if (r.clinic) rows.push(`<div class="r"><span class="k">${t('clinic')}</span><span class="v" dir="ltr">${esc(r.clinic.name)}${r.clinic.phone ? `<span class="num" style="display:block;font-weight:400">${esc(r.clinic.phone)}</span>` : ''}</span>${r.clinic.phone ? `<a class="btn ghost sm" href="tel:${esc(r.clinic.phone.replace(/[^\d+]/g, ''))}" aria-label="${t('call')} ${esc(r.clinic.phone)}">${ICON.phone}</a>` : ''}</div>`);
+  if (r.placement?.unit) rows.push(`<div class="r"><span class="k">${t('unit')}</span><span class="v" dir="ltr">${esc(r.placement.unit)}${r.placement.group ? `<span style="display:block;font-weight:400">${esc(r.placement.group)}</span>` : ''}</span></div>`);
+  if (r.placement?.start) rows.push(`<div class="r"><span class="k">${t('startDate')}</span><span class="v">${esc(fmtDate(r.placement.start))}</span></div>`);
   if (r.caseNumber) rows.push(`<div class="r"><span class="k">${t('caseNo')}</span><span class="v num">${esc(r.caseNumber)}</span>${copyBtn(r.caseNumber)}</div>`);
 
   const kp = r.keyPoints;

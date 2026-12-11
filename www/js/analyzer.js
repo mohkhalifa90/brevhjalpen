@@ -248,6 +248,14 @@ export function analyze(rawText, { today = new Date() } = {}) {
 
   const listed = text.match(/listad (?:hos|p[åa]) ([A-ZÅÄÖ][^,\n]{2,60}?)(?:\s*,\s*((?:0\d{1,3})[- ]?\d[\d ]{4,10}\d))?(?:[.\n]|$)/);
   const clinic = listed ? { name: listed[1].trim(), phone: listed[2] ? listed[2].trim() : null } : null;
+  // Preschool offer: which unit, group and start date (labelled fields in the municipality's letter)
+  let placement = null;
+  if (type.id === 'kommun_forskola') {
+    const unit = grab(text, /\benhet\s*:\s*([^\n]{2,60}?)\s*(?:\n|$)/i);
+    const group = grab(text, /\bavdelning\s*:\s*([^\n]{2,40}?)\s*(?:\n|$)/i);
+    const startRaw = grab(text, /\bstart(?:datum|dag)\s*:\s*(\d{4}-\d{2}-\d{2})/i);
+    if (unit || startRaw) placement = { unit: unit || null, group: group || null, start: startRaw || null };
+  }
   const action = type.actions[0];
   let daysLeft = null, urgency = 'low';
   const keyDate = deadline?.date || meeting?.date;
@@ -267,6 +275,7 @@ export function analyze(rawText, { today = new Date() } = {}) {
     dates: dates.map(({ iso, kind, raw }) => ({ iso, kind, raw })),
     glossary: findGlossary(text),
     clinic,
+    placement,
     keyPoints: keyPoints(maskPersonnummer(text)),
   };
 }

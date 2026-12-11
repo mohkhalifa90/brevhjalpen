@@ -152,3 +152,34 @@ test('Official guidance exists in every language and points to official sites', 
     for (const l of ALL) assert.ok(o.where[l], `${id} ${l}`);
   }
 });
+
+// Real template from Västerås stad (Placering och skolskjuts), with the fictional example data it came with.
+const PLATSERBJUDANDE = `Utskriftsdatum 2026-12-11
+Eva Johansson
+c/o Nilsson
+Diamantvägen
+12345 Norreka
+Erbjudande om plats i förskola/pedagogisk omsorg - svar krävs
+Barnets namn: Tobias
+Födelsedatum: 2022-10-13
+Enhet: Klockberga fritidshem
+Avdelning: Gullvivan
+Startdatum: 2027-01-20
+Västerås stad behöver ha ditt svar senast 2026-12-31.
+Så här svarar du på erbjudandet:
+¤ Logga in i e-tjänst för förskola och fritidshem.
+¤ E-tjänsten finns på vasteras.se under rubriken Barn och utbildning.
+Tänk på att:
+¤ Är ni två vårdnadshavare måste båda svara på erbjudandet.
+¤ Anger du ingen inkomst kommer du att få betala högsta avgift.
+¤ Svarar du inte eller tackar nej till erbjudandet så avslutas din ansökan.
+Med vänlig hälsning
+Klockberga fritidshem
+Kontaktcenter 021-39 00 00 www.vasteras.se`;
+
+test('Västerås preschool offer: deadline, unit and start date', () => {
+  const r = analyze(PLATSERBJUDANDE, { today: new Date('2026-12-11T12:00:00') });
+  assert.equal(r.type.id, 'kommun_forskola');
+  assert.equal(r.deadline.iso, '2026-12-31');
+  assert.deepEqual(r.placement, { unit: 'Klockberga fritidshem', group: 'Gullvivan', start: '2027-01-20' });
+});

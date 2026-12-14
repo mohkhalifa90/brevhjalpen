@@ -17,7 +17,7 @@ export const SENDERS = [
   { id: 'pm', name: 'Pensionsmyndigheten', web: 'https://www.pensionsmyndigheten.se', re: /pensionsmyndigheten/i },
   { id: 'vard', name: 'Vården (region)', web: 'https://www.1177.se', re: /\b1177\b|v[åa]rdcentral|region (v[äa]stmanland|s[öo]rmland|stockholm|uppsala|[öo]rebro|sk[åa]ne)|tandv[åa]rd|mottagning|sjukhus/i },
   { id: 'inkasso', name: 'Inkassobolag', web: 'https://www.kronofogden.se', re: /inkasso|intrum|lowell|svea ekonomi|collectia/i },
-  { id: 'kommun', name: 'Kommunen', web: '', re: /\b[A-ZÅÄÖ][a-zåäö]+(?: [A-ZÅÄÖ][a-zåäö]+)? (kommun|stad)\b|socialtj[äa]nsten|f[öo]rskole(?:plats|k[öo])/ },
+  { id: 'kommun', name: 'Kommunen', web: '', re: /\b[A-ZÅÄÖ][a-zåäö]+(?: [A-ZÅÄÖ][a-zåäö]+)? (kommun|stad)\b|[Ss]ocialtj[äa]nsten|SOCIALTJÄNSTEN|[Aa]rbetsmarknadsn[äa]mnden|[Ee]konomiskt bist[åa]nd|vasteras\.se|eskilstuna\.se|f[öo]rskole(?:plats|k[öo])/ },
 ];
 
 // match: [regex, weight]. The type with the highest score wins (minimum 3).
@@ -157,27 +157,40 @@ export const LETTER_TYPES = [
     id: 'kommun_bistand', sender: 'kommun', actions: ['read', 'appeal'],
     match: [[/ekonomiskt bist[åa]nd|f[öo]rs[öo]rjningsst[öo]d/i, 5], [/socialtj[äa]nsten|socialn[äa]mnden|individ- och familje/i, 2], [/beslut/i, 1]],
     sv: { title: 'Beslut om ekonomiskt bistånd', what: 'Kommunen har bestämt om du får ekonomiskt bistånd (försörjningsstöd), hur mycket och för vilken månad.',
-      todo: ['Kontrollera beloppet och vilken månad det gäller.', 'Läs om det finns krav, till exempel att du ska delta i aktiviteter.', 'Om du tycker att beslutet är fel kan du överklaga. Det ska göras inom tre veckor från att du fick beslutet. Läs i brevet hur.'],
+      todo: ['Se vad beslutet blev: beviljat, delvis avslag eller avslag, och för vilken period.', 'Kontrollera beloppet i den bifogade beräkningen och dagen för utbetalning.', 'Har något nekats, läs skälen. Saknas ett underlag, fråga din handläggare om du kan skicka in det.', 'Tycker du att beslutet är fel kan du överklaga skriftligt inom tre veckor från att du fick det, till exempel i e-tjänsten (i Västerås: Mina pengar), med post eller i receptionen.'],
       tip: 'Fråga din handläggare om något är oklart. Det är deras jobb att förklara.' },
     ar: { title: 'قرار بشأن المساعدة المالية (ekonomiskt bistånd)', what: 'البلدية قررت هل تحصل على مساعدة مالية (försörjningsstöd)، وكم المبلغ، ولأي شهر.',
-      todo: ['تأكد من المبلغ والشهر الذي يخصه.', 'اقرأ هل هناك شروط، مثل المشاركة في أنشطة.', 'إذا رأيت أن القرار خاطئ يمكنك الطعن خلال ثلاثة أسابيع من استلامك القرار. اقرأ في الرسالة كيف.'],
+      todo: ['انظر نتيجة القرار: موافقة، أو رفض جزئي، أو رفض، ولأي فترة.', 'تأكد من المبلغ في الحساب المرفق (beräkning) ومن يوم الصرف.', 'إذا رُفض شيء، اقرأ الأسباب. إذا كانت هناك ورقة ناقصة، اسأل الموظف المسؤول عن ملفك هل يمكنك إرسالها.', 'إذا رأيت أن القرار خاطئ يمكنك الطعن كتابياً خلال ثلاثة أسابيع من استلامه، مثلاً من خلال الخدمة الإلكترونية (في Västerås اسمها Mina pengar)، أو بالبريد، أو في الاستقبال.'],
       tip: 'اسأل الموظف المسؤول عن ملفك (handläggare) إذا لم تفهم شيئاً. هذا من عمله.' },
     en: { title: 'Decision on financial assistance', what: 'The municipality has decided whether you get financial assistance (försörjningsstöd), how much and for which month.',
-      todo: ['Check the amount and which month it covers.', 'Read whether there are conditions, for example taking part in activities.', 'If you think the decision is wrong you can appeal within three weeks of receiving it. The letter explains how.'],
+      todo: ['See what the decision is: granted, partly refused or refused, and for which period.', 'Check the amount in the attached calculation (beräkning) and the payment date.', 'If something was refused, read the reasons. If a document is missing, ask your case worker whether you can send it in.', 'If you think the decision is wrong, you can appeal in writing within three weeks of receiving it, for example in the e-service (in Västerås: Mina pengar), by post or at reception.'],
       tip: 'Ask your case worker (handläggare) if anything is unclear. Explaining is part of their job.' },
   },
   {
-    id: 'kommun_aktivitet', sender: 'kommun', urgent: true, actions: ['attend'],
-    match: [[/aktivitetskrav|anvisning till aktivitet|anvisats|anvisad aktivitet|arbetsf[öo]rberedande|kommunal arbetsmarknadsinsats/i, 5], [/f[öo]rs[öo]rjningsst[öo]d|ekonomiskt bist[åa]nd/i, 2], [/praktik|start(datum)?|f[öo]rsta dagen/i, 1]],
-    sv: { title: 'Du ska delta i en aktivitet', what: 'Kommunen har bestämt att du ska delta i en aktivitet, till exempel praktik, studier eller ett arbetsförberedande program. Det är ett krav för att du ska få fullt försörjningsstöd.',
-      todo: ['Läs vilken aktivitet det är, var den är och när den börjar.', 'Gå dit på första dagen. Ta med legitimation.', 'Om du blir sjuk: meddela din handläggare samma dag. Är du sjuk mer än sju dagar i följd behöver du ett läkarintyg.'],
+    id: 'kommun_aktivitet', sender: 'kommun', urgent: true, actions: ['read', 'appeal'], meetingOptional: true,
+    match: [[/aktivitetskrav/i, 3], [/aktivitetskrav|anvisning till aktivitet|anvisats|anvisad aktivitet|arbetsf[öo]rberedande|kommunal arbetsmarknadsinsats/i, 5], [/f[öo]rs[öo]rjningsst[öo]d|ekonomiskt bist[åa]nd/i, 2], [/praktik|start(datum)?|f[öo]rsta dagen/i, 1]],
+    sv: { title: 'Beslut om aktivitetskrav', what: 'Kommunen har beslutat att du ska delta i en aktivitet inom aktivitetskravet, till exempel en arbetsplatsförlagd aktivitet eller språkträning. Det gäller när du har fått ekonomiskt bistånd en tid, ofta minst tre månader i följd.',
+      todo: ['Läs vilken sorts aktivitet beslutet gäller.', 'Din handläggare berättar var och när den börjar. Gå dit första dagen och ta med legitimation.', 'Blir du sjuk: meddela din handläggare samma dag.', 'Tycker du att beslutet är fel kan du överklaga skriftligt inom tre veckor från att du fick det.'],
       tip: 'Om du inte deltar utan godtagbart skäl kan ditt försörjningsstöd minskas eller nekas. Prata med din handläggare om något hindrar dig.' },
-    ar: { title: 'يجب أن تشارك في نشاط', what: 'البلدية قررت أن تشارك في نشاط، مثل تدريب عملي أو دراسة أو برنامج تحضيري للعمل. هذا شرط لكي تحصل على المساعدة المالية (försörjningsstöd) كاملة.',
-      todo: ['اقرأ ما هو النشاط، وأين مكانه، ومتى يبدأ.', 'احضر في اليوم الأول ومعك بطاقة هوية.', 'إذا مرضت: أخبر الموظف المسؤول عن ملفك في نفس اليوم. إذا استمر المرض أكثر من سبعة أيام متتالية تحتاج شهادة طبية.'],
+    ar: { title: 'قرار بشأن شرط المشاركة في نشاط (aktivitetskrav)', what: 'البلدية قررت أن تشارك في نشاط ضمن شرط المشاركة (aktivitetskrav)، مثل نشاط في مكان عمل أو تدريب على اللغة. هذا يطبَّق عندما تحصل على مساعدة مالية لفترة، غالباً ثلاثة أشهر متتالية على الأقل.',
+      todo: ['اقرأ نوع النشاط المذكور في القرار.', 'الموظف المسؤول عن ملفك سيخبرك أين ومتى يبدأ. احضر في اليوم الأول ومعك بطاقة هوية.', 'إذا مرضت، أخبر الموظف المسؤول عن ملفك في نفس اليوم.', 'إذا رأيت أن القرار خاطئ يمكنك الطعن كتابياً خلال ثلاثة أسابيع من استلامه.'],
       tip: 'إذا لم تشارك بدون سبب مقبول قد تُخفّض المساعدة المالية أو تُرفض. تحدث مع الموظف المسؤول عن ملفك إذا كان هناك ما يمنعك.' },
-    en: { title: 'You must take part in an activity', what: 'The municipality has decided that you must take part in an activity, for example a work placement, studies or a work-preparation programme. This is a condition for receiving full financial assistance (försörjningsstöd).',
-      todo: ['Read which activity it is, where it is and when it starts.', 'Go there on the first day and bring ID.', 'If you get ill: tell your case worker the same day. If you are ill for more than seven days in a row, you need a medical certificate.'],
+    en: { title: 'Decision on the activity requirement', what: 'The municipality has decided that you must take part in an activity under the activity requirement (aktivitetskrav), for example a workplace-based activity or language training. It applies when you have received financial assistance for some time, often at least three months in a row.',
+      todo: ['Read which kind of activity the decision is about.', 'Your case worker tells you where and when it starts. Go there on the first day and bring ID.', 'If you get ill, tell your case worker the same day.', 'If you think the decision is wrong, you can appeal in writing within three weeks of receiving it.'],
       tip: 'If you do not take part without an acceptable reason, your financial assistance can be reduced or refused. Talk to your case worker if something stops you.' },
+  },
+  {
+    id: 'kommun_besok', sender: 'kommun', urgent: true, actions: ['attend'],
+    match: [[/v[äa]lkommen p[åa] bes[öo]k|bes[öo]kstid|f[åa]tt en (bes[öo]ks)?tid/i, 6], [/ekonomiskt bist[åa]nd|sj[äa]lvf[öo]rs[öo]rj|socialtj[äa]nstens hus/i, 3], [/tolk/i, 1], [/ta med (id|legitimation)/i, 1]],
+    sv: { title: 'Besökstid hos ekonomiskt bistånd', what: 'Du har fått en tid hos kommunens ekonomiska bistånd. Ni pratar om din ekonomi och hur du kan bli självförsörjande. Det du berättar är en del av bedömningen om du har rätt till bistånd.',
+      todo: ['Kom på dagen och tiden i brevet. Ta med legitimation.', 'Lämna in handlingarna på listan, till exempel kontoutdrag och hyreskontrakt. Oftast går det i kommunens e-tjänst (i Västerås: Mina pengar).', 'Kan du inte komma: avboka eller boka om i god tid. Uteblir du kan din ansökan nekas.', 'Står det att en tolk är bokad, kontrollera att språket stämmer. Behöver du tolk och ingen är bokad: ring och be om det.'],
+      tip: 'Brevet kan be dig att inte använda parfym och att komma utan barn om det går.' },
+    ar: { title: 'موعد لدى قسم المساعدة المالية (ekonomiskt bistånd)', what: 'لديك موعد لدى قسم المساعدة المالية في البلدية. ستتحدثون عن وضعك المالي وكيف يمكنك أن تعيل نفسك. ما تقوله جزء من تقييم حقك في المساعدة.',
+      todo: ['احضر في اليوم والساعة المكتوبين في الرسالة، ومعك بطاقة هوية.', 'قدّم الأوراق المكتوبة في القائمة، مثل كشوف الحساب البنكي وعقد السكن. غالباً يمكن تقديمها من خلال الخدمة الإلكترونية للبلدية (في Västerås اسمها Mina pengar).', 'إذا لم تستطع الحضور، ألغِ الموعد أو غيّره قبلها بوقت كافٍ. إذا لم تحضر قد يُرفض طلبك.', 'إذا كان مكتوباً أن مترجماً محجوز، تأكد أن اللغة صحيحة. إذا كنت تحتاج مترجماً ولم يُحجز، اتصل واطلبه.'],
+      tip: 'قد تطلب منك الرسالة ألا تستخدم العطور وأن تأتي بدون أطفال إن أمكن.' },
+    en: { title: 'Appointment at financial assistance', what: 'You have an appointment with the municipality’s financial assistance unit. You will talk about your finances and how you can support yourself. What you say is part of the decision on your right to assistance.',
+      todo: ['Go on the date and at the time in the letter. Bring ID.', 'Hand in the documents on the list, for example bank statements and your rental contract. You can usually send them in the municipality’s e-service (in Västerås: Mina pengar).', 'If you cannot come, cancel or rebook in good time. If you miss the visit, your application may be refused.', 'If an interpreter is booked, check that the language is right. If you need one and none is booked, call and ask for it.'],
+      tip: 'The letter may ask you not to wear perfume and to come without children if possible.' },
   },
   {
     id: 'kommun_forskola', sender: 'kommun', urgent: true, actions: ['reply'],
@@ -325,7 +338,7 @@ export const OFFICIAL = {
   skv_slutskatt: { name: 'Skatteverket: Betala kvarskatt', url: 'https://www.skatteverket.se/betalakvarskatt', where: {'sv': 'Hur mycket du ska betala och när pengarna senast ska finnas på ditt skattekonto står i slutskattebeskedet.', 'en': 'How much to pay, and when the money must be on your tax account at the latest, is shown in the final tax statement.', 'ar': 'المبلغ المطلوب وآخر موعد يجب أن يصل فيه المال إلى حسابك الضريبي مكتوبان في إشعار الضريبة النهائية.', 'fa': 'مبلغ قابل پرداخت و آخرین زمانی که پول باید در حساب مالیاتی شما باشد، در اعلام مالیات نهایی نوشته شده است.', 'ru': 'Сколько платить и когда деньги должны поступить на налоговый счёт, указано в уведомлении об окончательном налоге.', 'uk': 'Скільки платити і коли гроші мають надійти на податковий рахунок, зазначено в повідомленні про остаточний податок.'} },
 };
 
-export const BREVKOD_TYPES = ['kommun_bistand', 'kommun_aktivitet', 'kommun_forskola', 'kallelse', 'faktura', 'beslut'];
+export const BREVKOD_TYPES = ['kommun_bistand', 'kommun_aktivitet', 'kommun_besok', 'kommun_forskola', 'kallelse', 'faktura', 'beslut'];
 
 // Municipality profiles. A municipality that signs up gets its own profile.
 // Only public switchboard numbers and websites are used here.

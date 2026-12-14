@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { analyze, maskPersonnummer } from '../www/js/analyzer.js';
 import { SAMPLES } from '../www/js/samples.js';
 import { LETTER_TYPES, GLOSSARY, UNKNOWN_TYPE, KOMMUNER, BREVKOD_TYPES } from '../www/js/content.js';
@@ -182,4 +183,31 @@ test('Västerås preschool offer: deadline, unit and start date', () => {
   assert.equal(r.type.id, 'kommun_forskola');
   assert.equal(r.deadline.iso, '2026-12-31');
   assert.deepEqual(r.placement, { unit: 'Klockberga fritidshem', group: 'Gullvivan', start: '2027-01-20' });
+});
+
+// Real templates from Västerås stad, Ekonomiskt bistånd (filled with fictional data).
+const fx = (n) => readFileSync(new URL(`./fixtures/${n}`, import.meta.url), 'utf8');
+
+test('Västerås: visit at financial assistance', () => {
+  const r = analyze(fx('vas_besok.txt'), { today: new Date('2026-12-14T12:00:00') });
+  assert.equal(r.sender.id, 'kommun');
+  assert.equal(r.type.id, 'kommun_besok');
+  assert.equal(r.meeting.iso, '2027-01-12');
+  assert.equal(r.meeting.time, '10:00');
+  assert.match(r.meeting.place, /Sigurdsgatan 21 E/);
+  assert.equal(r.interpreter, 'arabiska');
+});
+
+test('Västerås: financial assistance granted with a partial refusal', () => {
+  const r = analyze(fx('vas_beslut_delavslag.txt'), { today: new Date('2026-12-14T12:00:00') });
+  assert.equal(r.type.id, 'kommun_bistand');
+  assert.deepEqual(r.bistand, { outcome: 'partly', refusedFor: 'glasögon', refusedAmount: 2400, payout: '2026-12-23' });
+  assert.equal(r.deadline.iso, '2026-12-31'); // three weeks from the letter date, to appeal
+  assert.equal(r.deadline.estimated, true);
+});
+
+test('Västerås: activity requirement decision', () => {
+  const r = analyze(fx('vas_aktivitet.txt'), { today: new Date('2026-12-14T12:00:00') });
+  assert.equal(r.type.id, 'kommun_aktivitet');
+  assert.equal(r.deadline.iso, '2026-12-31');
 });

@@ -4,13 +4,15 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.3.3';
+const VERSION = '0.3.4';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
 const rt = (s) => {
   if (!RTL.includes(L())) return esc(s);
-  return esc(String(s ?? '').replace(/([A-Za-z0-9ÅÄÖåäö][A-Za-z0-9ÅÄÖåäö.\-/:]*[A-Za-z0-9ÅÄÖåäö]|[A-Za-z0-9ÅÄÖåäö])/g, '\u0001$1\u0002'))
+  // One <bdi> per run of Latin words, so "Mina pengar" or "ekonomiskt bistånd" keep their word order.
+  const W = '(?:[A-Za-z0-9ÅÄÖåäö][A-Za-z0-9ÅÄÖåäö.\\-/:]*[A-Za-z0-9ÅÄÖåäö]|[A-Za-z0-9ÅÄÖåäö])';
+  return esc(String(s ?? '').replace(new RegExp(`(${W}(?: ${W})*)`, 'g'), '\u0001$1\u0002'))
     .replace(/\u0001/g, '<bdi>').replace(/\u0002/g, '</bdi>');
 };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -226,6 +228,13 @@ function renderResult() {
   if (r.plusgiro) rows.push(`<div class="r"><span class="k">${t('plusgiro')}</span><span class="v num">${esc(r.plusgiro)}</span>${copyBtn(r.plusgiro)}</div>`);
   if (r.meeting?.place) rows.push(`<div class="r"><span class="k">${t('place')}</span><span class="v" dir="ltr">${esc(r.meeting.place)}</span></div>`);
   if (r.clinic) rows.push(`<div class="r"><span class="k">${t('clinic')}</span><span class="v" dir="ltr">${esc(r.clinic.name)}${r.clinic.phone ? `<span class="num" style="display:block;font-weight:400">${esc(r.clinic.phone)}</span>` : ''}</span>${r.clinic.phone ? `<a class="btn ghost sm" href="tel:${esc(r.clinic.phone.replace(/[^\d+]/g, ''))}" aria-label="${t('call')} ${esc(r.clinic.phone)}">${ICON.phone}</a>` : ''}</div>`);
+  if (r.bistand) {
+    const res = { granted: t('resGranted'), partly: t('resPartly'), refused: t('resRefused') }[r.bistand.outcome];
+    rows.push(`<div class="r"><span class="k">${t('result')}</span><span class="v">${esc(res)}</span></div>`);
+    if (r.bistand.refusedFor) rows.push(`<div class="r"><span class="k">${t('notGranted')}</span><span class="v"><bdi>${esc(r.bistand.refusedFor)}</bdi>${r.bistand.refusedAmount ? ` · <bdi>${esc(r.bistand.refusedAmount.toLocaleString('sv-SE'))} kr</bdi>` : ''}</span></div>`);
+    if (r.bistand.payout) rows.push(`<div class="r"><span class="k">${t('payout')}</span><span class="v">${esc(fmtDate(r.bistand.payout))}</span></div>`);
+  }
+  if (r.interpreter) rows.push(`<div class="r"><span class="k">${t('interpreter')}</span><span class="v"><bdi>${esc(r.interpreter)}</bdi></span></div>`);
   if (r.placement?.unit) rows.push(`<div class="r"><span class="k">${t('unit')}</span><span class="v" dir="ltr">${esc(r.placement.unit)}${r.placement.group ? `<span style="display:block;font-weight:400">${esc(r.placement.group)}</span>` : ''}</span></div>`);
   if (r.placement?.start) rows.push(`<div class="r"><span class="k">${t('startDate')}</span><span class="v">${esc(fmtDate(r.placement.start))}</span></div>`);
   if (r.caseNumber) rows.push(`<div class="r"><span class="k">${t('caseNo')}</span><span class="v num">${esc(r.caseNumber)}</span>${copyBtn(r.caseNumber)}</div>`);

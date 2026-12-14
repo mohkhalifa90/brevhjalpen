@@ -78,9 +78,9 @@ function classifyDate(text, d) {
   return 'other';
 }
 
-// "inom tre veckor", "inom 2 månader från ...", "inom 10 dagar"
+// "inom tre veckor", "inom 2 månader från ...", "inom 10 dagar", "senast 3 veckor efter att ni har fått beslutet"
 function findRelativeDeadline(text) {
-  const m = text.match(/inom\s+(\d{1,2}|en|ett|två|tre|fyra|fem|sex|sju|åtta|nio|tio|fjorton|trettio)\s+(dagar|dag|veckor|vecka|månader|månad)/i);
+  const m = text.match(/(?:inom|senast)\s+(\d{1,2}|en|ett|två|tre|fyra|fem|sex|sju|åtta|nio|tio|fjorton|trettio)\s+(dagar|dag|veckor|vecka|månader|månad)\b/i);
   if (!m) return null;
   const n = /^\d+$/.test(m[1]) ? +m[1] : NUMWORDS[m[1].toLowerCase()];
   const unit = m[2].toLowerCase().startsWith('dag') ? 'd' : m[2].toLowerCase().startsWith('veck') ? 'w' : 'm';
@@ -229,10 +229,12 @@ export function analyze(rawText, { today = new Date() } = {}) {
 
   const meetingDate = dates.find((d) => d.kind === 'meeting' && daysBetween(today, d.date) >= -1);
   let meeting = null;
-  if (meetingDate && type.actions.includes('attend')) {
+  if (meetingDate && (type.actions.includes('attend') || type.meetingOptional)) {
     const near = text.slice(meetingDate.index, meetingDate.index + 80);
     const t = near.match(/\bkl(?:ockan|\.)?\s*(\d{1,2})[.:](\d{2})/i) || text.match(/\bkl(?:ockan|\.)?\s*(\d{1,2})[.:](\d{2})/i);
-    const place = grab(text, /(?:plats|adress|lokal|bes[öo]ksadress|var)\s*:\s*([^\n]{3,80})/i);
+    // "Plats: …", or a street address right after the time: "kl. 10.00, Socialtjänstens hus, Sigurdsgatan 21 E."
+    const place = grab(text, /(?:plats|adress|lokal|bes[öo]ksadress|var)\s*:\s*([^\n]{3,80})/i)
+      || grab(near, /\bkl(?:ockan|\.)?\s*\d{1,2}[.:]\d{2}\s*,\s*([^\n]*?[a-zåäö]+(?:gatan|vägen|gränd|torget|plan) \d+(?: ?[A-Z]\b)?)/i);
     meeting = { date: meetingDate.date, iso: meetingDate.iso, time: t ? `${pad(+t[1])}:${t[2]}` : null, place };
   }
 
@@ -256,6 +258,26 @@ export function analyze(rawText, { today = new Date() } = {}) {
     const startRaw = grab(text, /\bstart(?:datum|dag)\s*:\s*(\d{4}-\d{2}-\d{2})/i);
     if (unit || startRaw) placement = { unit: unit || null, group: group || null, start: startRaw || null };
   }
+  // Financial assistance: the result (granted / partly refused / refused), what was refused, the payment date.
+  let bistand = null;
+  if (type.id === 'kommun_bistand') {
+    // Letters wrap lines anywhere, so phrases are matched across line breaks.
+    const flat = text.replace(/\s+/g, ' ');
+    const granted = /beslutat att (du|ni) f[åa]r ekonomiskt bist[åa]nd|beviljas ekonomiskt bist[åa]nd|beviljat ekonomiskt bist[åa]nd/i.test(flat);
+    const refused = /beslutat att (du|ni) inte f[åa]r ekonomiskt bist[åa]nd|avslag p[åa] (din|er) ans[öo]kan|\bavsl[åa]s\b/i.test(flat);
+    const m = flat.match(/inte f[åa]r ekonomiskt bist[åa]nd (?:till|f[öo]r) (?:kostnad(?:er)? f[öo]r )?([^.]{2,60}?) med (\d{1,3}(?:[ .]\d{3})*|\d+) ?(?:kr\b|kronor)/i);
+    const payout = grab(flat, /utbetalning(?:en)?.{0,40}?(\d{4}-\d{2}-\d{2})/i);
+    if (granted || refused) {
+      bistand = {
+        outcome: granted && refused ? 'partly' : refused ? 'refused' : 'granted',
+        refusedFor: m ? m[1].trim() : null,
+        refusedAmount: m ? Number(m[2].replace(/[ .]/g, '')) : null,
+        payout: payout || null,
+      };
+    }
+  }
+  // An interpreter booked for a visit: "Tolk på arabiska är bokat"
+  const interpreter = type.actions.includes('attend') ? grab(text.replace(/\s+/g, ' '), /tolk (?:p[åa]|i) ([a-zåäö]{3,20}) (?:[äa]r|har) bokad?t?/i) : null;
   const action = type.actions[0];
   let daysLeft = null, urgency = 'low';
   const keyDate = deadline?.date || meeting?.date;
@@ -276,6 +298,8 @@ export function analyze(rawText, { today = new Date() } = {}) {
     glossary: findGlossary(text),
     clinic,
     placement,
+    bistand,
+    interpreter,
     keyPoints: keyPoints(maskPersonnummer(text)),
   };
 }

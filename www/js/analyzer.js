@@ -234,14 +234,16 @@ export function keyPoints(rawText) {
   return { headings: [...new Set(headings)].slice(0, 6), phones: phones.slice(0, 5), sites, actions: [...new Set(sentences)].slice(0, 5) };
 }
 
-export function analyze(rawText, { today = new Date() } = {}) {
+// typeId: the reader chose the letter type themselves (when the app was unsure).
+export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
   const text = normalize(rawText);
   const masked = maskPersonnummer(text);
   const sender = detectSender(text);
   const dates = findDates(text, today).map((d) => ({ ...d, kind: classifyDate(text, d), iso: toISO(d.date) }));
   const hasMeeting = dates.some((d) => d.kind === 'meeting' && daysBetween(today, d.date) >= -1)
     && /\bkl(?:ockan|\.)?\s*\d{1,2}[.:]\d{2}|\btid\s*:?\s*\d{1,2}[.:]\d{2}/i.test(text);
-  const { type, confidence } = detectType(text, sender, hasMeeting);
+  const chosen = typeId && LETTER_TYPES.find((x) => x.id === typeId);
+  const { type, confidence } = chosen ? { type: chosen, confidence: 1 } : detectType(text, sender, hasMeeting);
   const letterDate = dates.find((d) => d.kind === 'letter')?.date || null;
 
   let deadline = null;
@@ -329,6 +331,7 @@ export function analyze(rawText, { today = new Date() } = {}) {
     daysLeft, urgency,
     dates: dates.map(({ iso, kind, raw }) => ({ iso, kind, raw })),
     glossary: findGlossary(text),
+    chosen: !!chosen,
     clinic,
     placement,
     bistand,

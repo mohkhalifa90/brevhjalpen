@@ -227,3 +227,12 @@ test('Hard words from financial assistance letters are explained', () => {
   const terms = r.glossary.map((g) => g.term);
   for (const w of ['ekonomiskt bistånd', 'barnperspektiv', 'skälig levnadsnivå', 'riksnorm']) assert.ok(terms.includes(w), w);
 });
+
+test('The reader can choose the letter type when the app is unsure', () => {
+  const text = 'Hej! Vi vill informera dig. Betala 450 kr senast 2027-01-15. OCR 7319245160';
+  const r = analyze(text, { today: new Date('2026-12-14T12:00:00'), typeId: 'faktura' });
+  assert.equal(r.type.id, 'faktura');
+  assert.equal(r.chosen, true);
+  assert.equal(r.confidence, 1);
+  assert.equal(analyze(text, { today: new Date('2026-12-14T12:00:00') }).chosen, false);
+});

@@ -4,7 +4,7 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.3.5';
+const VERSION = '0.4.0';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -23,10 +23,14 @@ const store = {
   set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } },
 };
 const browserLang = (navigator.language || 'sv').slice(0, 2);
-const prefs = Object.assign({ lang: browserLang in LANGS ? browserLang : 'sv', kommun: '', big: false }, store.get('bh.prefs', {}));
+const storedPrefs = store.get('bh.prefs', null);
+const prefs = Object.assign({ lang: browserLang in LANGS ? browserLang : 'sv', kommun: '', size: 0, contrast: false, onboarded: false }, storedPrefs || {});
 if (!(prefs.lang in LANGS)) prefs.lang = 'sv';
+if (prefs.big && !prefs.size) prefs.size = 1; // older setting: "larger text" on/off
+// People who used the app before onboarding existed should not see it now.
+if (storedPrefs && !('onboarded' in storedPrefs)) prefs.onboarded = true;
 let saved = store.get('bh.saved', []);
-let current = null; // { result, text, savedId }
+let current = null; // { result, text, savedId, pages, sample, typeId }
 let busy = null;    // { cancelled }
 
 const L = () => prefs.lang;
@@ -34,23 +38,28 @@ const t = (k, ...a) => { const v = T[L()][k] ?? T.sv[k] ?? k; return typeof v ==
 const typeText = (type, lang = L()) => type[lang] || type.sv;
 const intlLocale = () => (RTL.includes(L()) ? `${L()}-u-nu-latn` : LOCALES[L()]);
 const fmtDate = (iso, opts = { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) => new Date(iso + 'T12:00:00').toLocaleDateString(intlLocale(), opts);
+const fmtShort = (iso) => fmtDate(iso, { weekday: 'long', day: 'numeric', month: 'long' });
 const fmtMoney = (v) => new Intl.NumberFormat('sv-SE', { style: 'currency', currency: 'SEK', minimumFractionDigits: v % 1 ? 2 : 0 }).format(v);
 const savePrefs = () => store.set('bh.prefs', prefs);
+const saveSaved = () => store.set('bh.saved', saved);
+const telHref = (n) => `tel:${String(n).replace(/[^\d+]/g, '')}`;
 
 function toast(msg) {
   const el = $('#toast'); el.textContent = msg; el.classList.add('on');
-  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2200);
+  clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 2600);
 }
 
 const ICON = {
   camera: '<svg viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"/><circle cx="12" cy="13.5" r="3.5"/></svg>',
   image: '<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 9"/></svg>',
   lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>',
-  chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="chev"><path d="m9 6 6 6-6 6"/></svg>',
+  chev: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" class="chev" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>',
   back: '<svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg>',
   cal: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
   speak: '<svg viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg>',
   save: '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></svg>',
+  bell: '<svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4z"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>',
+  share: '<svg viewBox="0 0 24 24"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/></svg>',
   copy: '<svg viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></svg>',
   phone: '<svg viewBox="0 0 24 24"><path d="M5 4h4l2 5-2.5 1.5a11 11 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2"/></svg>',
   web: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
@@ -61,21 +70,36 @@ const ICON = {
   search: '<svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
   translate: '<svg viewBox="0 0 24 24"><path d="M4 5h9M8.5 3v2M6 5c.5 3 3 6 6 7.5M11 5c-.8 3.5-3.4 6.4-7 8M13 21l4-10 4 10M14.5 17.5h5"/></svg>',
   check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
+  page: '<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
+  plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+  table: '<svg viewBox="0 0 24 24"><path d="M3 9h18M6 9v11M18 9v11"/><rect x="7" y="4" width="10" height="5" rx="1"/></svg>',
+  frame: '<svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>',
+  trash: '<svg viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/></svg>',
 };
+const ic = (name, size = 18) => ICON[name].replace('<svg', `<svg width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"`);
 
 // ---------- shell ----------
 function applyLang() {
-  document.documentElement.lang = L();
-  document.documentElement.dir = RTL.includes(L()) ? 'rtl' : 'ltr';
-  document.documentElement.classList.toggle('big', !!prefs.big);
+  const root = document.documentElement;
+  root.lang = L();
+  root.dir = RTL.includes(L()) ? 'rtl' : 'ltr';
+  root.classList.toggle('s1', prefs.size === 1);
+  root.classList.toggle('s2', prefs.size === 2);
+  root.classList.toggle('hc', !!prefs.contrast);
   document.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t(el.dataset.t); });
   const sel = $('#langSel');
   if (sel.options.length !== Object.keys(LANGS).length) sel.innerHTML = Object.entries(LANGS).map(([k, v]) => `<option value="${k}" lang="${k}">${v}</option>`).join('');
   sel.value = L();
+  $('#aaBtn').setAttribute('aria-label', `${t('aTextSize')}: ${[t('sizeNormal'), t('sizeLarge'), t('sizeXL')][prefs.size]}`);
   $('.skip').textContent = t('skip');
   $('.tabs').setAttribute('aria-label', t('navMore'));
 }
 $('#langSel').addEventListener('change', (e) => { prefs.lang = e.target.value; savePrefs(); applyLang(); route(); });
+$('#aaBtn').addEventListener('click', () => {
+  prefs.size = (prefs.size + 1) % 3; savePrefs(); applyLang();
+  toast(`${t('textSizeLabel')}: ${[t('sizeNormal'), t('sizeLarge'), t('sizeXL')][prefs.size]}`);
+});
 
 function setNav(key) {
   document.querySelectorAll('[data-nav]').forEach((a) => (a.dataset.nav === key ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current')));
@@ -83,78 +107,142 @@ function setNav(key) {
 function view(html, nav) {
   stopSpeech();
   setNav(nav);
+  document.documentElement.classList.remove('ob');
   main.innerHTML = html;
   main.firstElementChild?.classList.add('fade');
   window.scrollTo(0, 0);
 }
 function focusMain() { main.focus({ preventScroll: true }); }
+function kommunHelp(kommun) {
+  return `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="${telHref(kommun.phone)}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>`;
+}
+
+// ---------- onboarding (first start) ----------
+const OB_ART = ['camera', 'check', 'lock'];
+function onboarding(step = 0) {
+  stopSpeech();
+  setNav('');
+  document.documentElement.classList.add('ob');
+  if (step === 0) {
+    main.innerHTML = `<section class="ob-wrap fade">
+      <svg class="ob-logo" viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="11" fill="var(--brand)"/><path d="M9 13.5h22v14a1.5 1.5 0 0 1-1.5 1.5h-19A1.5 1.5 0 0 1 9 27.5z" fill="#fff"/><path d="m9.5 14 10.5 8 10.5-8" fill="none" stroke="var(--brand)" stroke-width="2" stroke-linejoin="round"/><circle cx="29.5" cy="27.5" r="6.5" fill="var(--sun)"/><path d="m26.6 27.6 2 2 3.6-3.8" fill="none" stroke="var(--brand)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+      <h2 class="ob-title" tabindex="-1" id="obT">Brevhjälpen</h2>
+      <p class="ob-multi">${Object.keys(LANGS).map((k) => `<span lang="${k}" dir="auto">${esc(T[k].obChoose)}</span>`).join('')}</p>
+      <div class="ob-langs" role="group">${Object.entries(LANGS).map(([k, v]) => `<button type="button" class="ob-lang" data-lang="${k}" lang="${k}" aria-pressed="${k === L()}">${esc(v)}${ic('check', 20)}</button>`).join('')}</div>
+    </section>`;
+    main.querySelectorAll('[data-lang]').forEach((b) => (b.onclick = () => { prefs.lang = b.dataset.lang; savePrefs(); applyLang(); onboarding(1); }));
+    $('#obT').focus({ preventScroll: true });
+    return;
+  }
+  const i = step - 1;
+  const last = step === 3;
+  main.innerHTML = `<section class="ob-wrap fade">
+    <div class="ob-art" aria-hidden="true">${ic(OB_ART[i], 64)}</div>
+    <p class="ob-count" aria-hidden="true">${[1, 2, 3].map((n) => `<i class="${n === step ? 'on' : ''}"></i>`).join('')}</p>
+    <h2 class="ob-title" tabindex="-1" id="obT">${rt(t(`ob${step}Title`))}</h2>
+    <p class="ob-text">${rt(t(`ob${step}Text`))}</p>
+    ${last ? `<div class="ob-kommun"><label for="obK">${t('obKommun')}</label><select id="obK"><option value="">—</option>${Object.entries(KOMMUNER).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select><p class="small muted">${t('obKommunNote')}</p></div>` : ''}
+    <div class="ob-nav">
+      <button type="button" class="btn ghost" id="obPrev">${t('obBack')}</button>
+      <button type="button" class="btn solid grow" id="obNext">${last ? t('obStart') : t('obNext')}</button>
+    </div>
+    ${last ? '' : `<button type="button" class="linkbtn" id="obSkip">${t('obSkip')}</button>`}
+  </section>`;
+  if (last) { $('#obK').value = prefs.kommun || ''; $('#obK').onchange = (e) => { prefs.kommun = e.target.value; savePrefs(); }; }
+  const finish = () => { prefs.onboarded = true; savePrefs(); document.documentElement.classList.remove('ob'); location.hash = '#/'; route(); };
+  $('#obPrev').onclick = () => onboarding(step - 1);
+  $('#obNext').onclick = () => (last ? finish() : onboarding(step + 1));
+  if ($('#obSkip')) $('#obSkip').onclick = finish;
+  $('#obT').focus({ preventScroll: true });
+}
+
+// ---------- saved letters: helpers ----------
+const keyOf = (s) => s.deadline?.iso || s.meeting?.iso || null;
+const daysTo = (iso) => daysBetween(new Date(), new Date(iso + 'T12:00:00'));
+const urgencyOf = (n) => (n == null ? 'low' : n < 0 ? 'late' : n <= 7 ? 'high' : n <= 21 ? 'medium' : 'low');
+function letterRow(s, { actions = false } = {}) {
+  const type = typeById(s.typeId);
+  const key = keyOf(s);
+  const n = key ? daysTo(key) : null;
+  const meta = [esc(s.sender?.name || t('unknownSender'))];
+  if (key) meta.push(`${esc(fmtDate(key, { day: 'numeric', month: 'short' }))} · <b>${esc(relText(n))}</b>`);
+  return `<div class="lrow ${s.done ? 'done' : urgencyOf(n)}">
+    <a class="li" href="#/sparat/${esc(s.id)}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(typeText(type).title)}</span><span class="s">${meta.join(' · ')}</span></span>${ICON.chev}</a>
+    ${actions ? `<div class="lacts"><button type="button" class="btn ghost sm" data-done="${esc(s.id)}" aria-pressed="${!!s.done}">${ic('check')}${s.done ? t('markUndone') : t('markDone')}</button><button type="button" class="btn ghost sm" data-del="${esc(s.id)}">${ic('trash')}${t('remove')}</button></div>` : ''}
+  </div>`;
+}
+const upcoming = () => saved.filter((s) => !s.done && keyOf(s) && daysTo(keyOf(s)) >= 0).sort((a, b) => keyOf(a).localeCompare(keyOf(b)));
 
 // ---------- home ----------
 function home() {
   const kommun = KOMMUNER[prefs.kommun];
-  const savedHtml = saved.length ? saved.slice().reverse().map((s) => {
-    const type = typeById(s.typeId);
-    const key = s.deadline?.iso || s.meeting?.iso;
-    const dl = key ? relText(daysBetween(new Date(), new Date(key + 'T12:00:00'))) : '';
-    return `<a class="li" href="#/sparat/${esc(s.id)}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(typeText(type).title)}</span><span class="s">${esc(s.sender?.name || t('unknownSender'))}${key ? ' · ' + esc(fmtDate(key, { day: 'numeric', month: 'short' })) + ' · ' + esc(dl) : ''}</span></span>${ICON.chev}</a>`;
-  }).join('') : `<p class="muted small" style="margin:0">${t('savedEmpty')}</p>`;
-
+  const soon = upcoming().slice(0, 3);
   view(`<div style="display:contents">
-    <span class="pilot">${t('pilot')}</span>
     <section class="card hero" aria-labelledby="hTitle">
       <h2 id="hTitle">${t('heroTitle')}</h2>
       <p>${t('heroText')}</p>
       <div class="row">
-        <button class="btn primary grow" id="btnCam" type="button">${ICON.camera}${t('takePhoto')}</button>
+        <button class="btn primary grow big" id="btnCam" type="button">${ICON.camera}${t('takePhoto')}</button>
         <button class="btn light grow" id="btnFile" type="button">${ICON.image}${t('pickImage')}</button>
       </div>
+      <ul class="phototips" aria-label="${esc(t('tips'))}">
+        <li>${ic('sun', 22)}<span>${t('tipLight')}</span></li>
+        <li>${ic('table', 22)}<span>${t('tipFlat')}</span></li>
+        <li>${ic('frame', 22)}<span>${t('tipWhole')}</span></li>
+      </ul>
       <p class="lock">${ICON.lock}${t('privacyLine')}</p>
     </section>
-    <p class="muted small" style="margin:-4px 4px 0">${t('tips')}</p>
-    <section class="card sec"><h2>${t('savedTitle')}</h2><div class="list">${savedHtml}</div></section>
-    <section class="card sec"><h2>${t('demoTitle')}</h2><p class="muted small" style="margin:0 0 4px">${t('demoNote')}</p>
+    ${soon.length ? `<section class="card sec"><div class="sechead"><h2>${t('upcomingTitle')}</h2><a href="#/brev" class="linkbtn">${t('seeAll')}</a></div><div class="list">${soon.map((s) => letterRow(s)).join('')}</div></section>` : ''}
+    <section class="sec"><div class="grid2">
+      <a class="tool" href="#/brev">${ICON.save}${t('navLetters')}<span>${saved.length ? esc(t('lettersIntro')) : esc(t('savedEmpty'))}</span></a>
+      <a class="tool" href="#/ord">${ICON.book}${t('navWords')}<span>${t('wordsIntro')}</span></a>
+    </div></section>
+    <details class="card fold"><summary><h2>${t('demoTitle')}</h2>${ICON.chev}</summary>
+      <p class="muted small" style="margin:0 0 4px">${t('demoNote')}</p>
       <div class="list">${SAMPLES.map((s) => `<button class="li" type="button" data-sample="${s.id}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(s.label[L()] || s.label.en)}</span></span>${ICON.chev}</button>`).join('')}</div>
-    </section>
-    <section class="sec"><h2 style="margin:4px 4px 10px">${t('toolsTitle')}</h2>
-      <div class="grid2">
-        <a class="tool" href="#/ord">${ICON.book}${t('navWords')}<span>${t('wordsIntro')}</span></a>
-        <a class="tool" href="#/typer">${ICON.mail}${t('navTypes')}<span>${t('typesIntro')}</span></a>
-      </div>
-    </section>
-    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
+    </details>
+    ${kommun ? kommunHelp(kommun) : ''}
+    <span class="pilot">${t('pilot')}</span>
   </div>`, 'home');
-  $('#btnCam').onclick = () => $('#camInput').click();
-  $('#btnFile').onclick = () => $('#fileInput').click();
+  $('#btnCam').onclick = () => openPicker('cam');
+  $('#btnFile').onclick = () => openPicker('file');
   main.querySelectorAll('[data-sample]').forEach((b) => (b.onclick = () => {
     const s = SAMPLES.find((x) => x.id === b.dataset.sample);
-    showResult(s.text(new Date()), null);
+    showResult(s.text(new Date()), { sample: true });
   }));
 }
 
+// The camera or the gallery; "append" adds the photo as another page of the current letter.
+let pickMode = 'new';
+function openPicker(kind, mode = 'new') { pickMode = mode; $(kind === 'cam' ? '#camInput' : '#fileInput').click(); }
 for (const id of ['#camInput', '#fileInput']) {
-  $(id).addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) scan(f); });
+  $(id).addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) scan(f, pickMode); });
 }
 
 // ---------- scanning ----------
-async function scan(file) {
+async function scan(file, mode = 'new', { skipCheck = false, canvas: given = null } = {}) {
   const job = { cancelled: false }; busy = job;
+  const append = mode === 'append' && current?.text;
   view(`<section class="card proc" aria-live="polite">
     <div id="prev"></div>
     <ol class="steps"><li id="s1" class="on"><span class="dot"></span>${t('stepPrep')}</li><li id="s2"><span class="dot"></span>${t('stepRead')}</li><li id="s3"><span class="dot"></span>${t('stepUnderstand')}</li></ol>
-    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></div>
-    <p class="muted small" id="pmsg" style="margin:0"></p>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="${esc(t('stepRead'))}"><i></i></div>
+    <p class="muted small" id="pmsg" style="margin:0">${t('stepWait')}</p>
     <button class="btn ghost sm" id="cancel" type="button">${t('cancel')}</button>
   </section>`, 'home');
-  $('#cancel').onclick = () => { job.cancelled = true; location.hash = '#/'; home(); };
+  $('#cancel').onclick = () => { job.cancelled = true; if (append) renderResult(); else { location.hash = '#/'; home(); } };
   const setStep = (n) => ['s1', 's2', 's3'].forEach((id, i) => { const el = $('#' + id); if (!el) return; el.className = i < n ? 'done' : i === n ? 'on' : ''; });
   const setBar = (p) => { const b = $('.bar'); if (b) { b.firstElementChild.style.width = p + '%'; b.setAttribute('aria-valuenow', String(Math.round(p))); } };
   try {
-    const { prepareImage, recognize } = await import('./ocr.js');
-    const canvas = await prepareImage(file);
+    const { prepareImage, recognize, qualityProblem } = await import('./ocr.js');
+    const canvas = given || await prepareImage(file);
     if (job.cancelled) return;
+    // Say it before spending 30 seconds on a photo that will not read well.
+    const problem = skipCheck ? null : qualityProblem(canvas.quality);
+    if (problem) { busy = null; return qualityWarning(problem, canvas, file, mode); }
     const prev = $('#prev'); if (prev) { const thumb = canvas.cloneNode(); thumb.getContext('2d').drawImage(canvas, 0, 0); prev.appendChild(thumb); thumb.setAttribute('aria-hidden', 'true'); }
     setStep(1); setBar(8);
-    const firstTimer = setTimeout(() => { const m = $('#pmsg'); if (m) m.textContent = t('firstLoad'); }, 1500);
+    const firstTimer = setTimeout(() => { const m = $('#pmsg'); if (m) m.textContent = t('firstLoad'); }, 2500);
     const { text } = await recognize(canvas, (m) => {
       if (job.cancelled) return;
       if (m.status === 'recognizing text') setBar(20 + m.progress * 75);
@@ -165,13 +253,31 @@ async function scan(file) {
     setStep(2); setBar(100);
     if (text.replace(/\s/g, '').length < 20) throw new Error('empty');
     await new Promise((r) => setTimeout(r, 300));
-    showResult(text, null);
+    if (append) {
+      const pages = (current.pages || 1) + 1;
+      showResult(`${current.text}\n\n${text}`, { pages, typeId: current.typeId });
+      toast(t('pageAdded'));
+    } else showResult(text, { pages: 1 });
   } catch (err) {
     if (job.cancelled) return;
     console.error(err);
     view(`<section class="card proc"><h2>${t('ocrFailed')}</h2><p class="small muted" style="margin:0">${esc(String(err && err.message || err).slice(0, 160))}</p><div class="actions"><button class="btn solid" id="again" type="button">${ICON.camera}${t('takePhoto')}</button><a class="btn ghost" href="#/">${t('back')}</a></div></section>`, 'home');
-    $('#again').onclick = () => $('#camInput').click();
+    $('#again').onclick = () => openPicker('cam', mode);
   } finally { if (busy === job) busy = null; }
+}
+
+function qualityWarning(problem, canvas, file, mode) {
+  view(`<section class="card proc" role="alert">
+    <div id="prev"></div>
+    <h2 style="margin:0">${problem === 'dark' ? t('qDark') : t('qBlur')}</h2>
+    <p style="margin:0">${t('qText')}</p>
+    <ul class="phototips dark-tips" aria-hidden="true"><li>${ic('sun', 22)}<span>${t('tipLight')}</span></li><li>${ic('table', 22)}<span>${t('tipFlat')}</span></li><li>${ic('frame', 22)}<span>${t('tipWhole')}</span></li></ul>
+    <div class="actions" style="justify-content:center"><button class="btn solid" id="qRetake" type="button">${ICON.camera}${t('qRetake')}</button><button class="btn ghost" id="qGo" type="button">${t('qContinue')}</button></div>
+  </section>`, 'home');
+  const thumb = canvas.cloneNode(); thumb.getContext('2d').drawImage(canvas, 0, 0); thumb.setAttribute('aria-hidden', 'true'); $('#prev').appendChild(thumb);
+  $('#qRetake').onclick = () => openPicker('cam', mode);
+  $('#qGo').onclick = () => scan(file, mode, { skipCheck: true, canvas });
+  $('#qRetake').focus();
 }
 
 // ---------- official guidance for a letter type ----------
@@ -186,19 +292,17 @@ function officialHtml(typeId) {
 function typeById(id) { return LETTER_TYPES.find((x) => x.id === id) || UNKNOWN_TYPE; }
 function relText(n) { return n < 0 ? t('daysAgo', -n) : n === 0 ? t('today') : n === 1 ? t('tomorrow') : t('inDays', n); }
 
-function showResult(text, savedId) {
-  const result = analyze(text);
-  current = { result, text: result.text, savedId }; // keep only the masked text (personnummer hidden)
+function showResult(text, { pages = 1, sample = false, typeId = null } = {}) {
+  const result = analyze(text, { typeId });
+  current = { result, text: result.text, savedId: null, pages, sample, typeId }; // keep only the masked text (personnummer hidden)
   if (location.hash !== '#/resultat') history.pushState(null, '', '#/resultat');
   renderResult();
 }
 
 function fromSaved(s) {
-  const today = new Date();
-  const keyIso = s.deadline?.iso || s.meeting?.iso;
-  const daysLeft = keyIso ? daysBetween(today, new Date(keyIso + 'T12:00:00')) : null;
-  const urgency = daysLeft == null ? 'low' : daysLeft < 0 ? 'late' : daysLeft <= 7 ? 'high' : daysLeft <= 21 ? 'medium' : 'low';
-  return { ...s, type: typeById(s.typeId), text: null, glossary: [], daysLeft, urgency, confidence: 1 };
+  const key = keyOf(s);
+  const daysLeft = key ? daysTo(key) : null;
+  return { ...s, type: typeById(s.typeId), text: null, glossary: [], daysLeft, urgency: urgencyOf(daysLeft), confidence: 1 };
 }
 
 // ---------- documents checklist ----------
@@ -233,6 +337,31 @@ function bindDocs(docs) {
   update();
 }
 
+// The phone number to call about this letter: the clinic, a number in the letter, or the municipality.
+function phoneFor(r) {
+  if (r.clinic?.phone) return { number: r.clinic.phone, name: r.clinic.name };
+  const p = r.keyPoints?.phones?.[0];
+  if (p) return { number: p.number, name: r.sender?.name };
+  const k = r.sender?.id === 'kommun' && KOMMUNER[prefs.kommun];
+  if (k) return { number: k.phone, name: k.short };
+  return null;
+}
+
+// One sentence for the most important thing to do, built from the letter type and the dates found.
+function nextStepText(r, tt, key) {
+  if (r.type === UNKNOWN_TYPE) return t('nsUnknown');
+  const a = r.type.actions;
+  const d = key ? fmtShort(key.iso) : null;
+  if (a[0] === 'pay' || (a.includes('pay') && a[0] !== 'reply' && r.amount && r.deadline)) return r.amount ? t('nsPay', fmtMoney(r.amount.value), d) : tt.todo[0];
+  if (a[0] === 'attend') return r.meeting ? t('nsAttend', fmtShort(r.meeting.iso), r.meeting.time) : tt.todo[0];
+  if (a[0] === 'reply') return t('nsReply', d);
+  if (a[0] === 'submit') return t('nsSubmit', d);
+  if (a.includes('appeal')) return t('nsAppeal', d);
+  return t('nsRead');
+}
+
+const fold = (id, title, body, open = false, extra = '') => `<details class="card fold" id="${id}" ${open ? 'open' : ''}><summary><h2>${title}${extra}</h2>${ICON.chev}</summary>${body}</details>`;
+
 function renderResult() {
   if (!current) return home();
   const r = current.result;
@@ -240,18 +369,43 @@ function renderResult() {
   const sv = r.type.sv;
   const showSv = L() !== 'sv';
   const kommun = KOMMUNER[prefs.kommun];
-  const key = r.deadline ? { iso: r.deadline.iso, label: t('lastDay') } : r.meeting ? { iso: r.meeting.iso, label: t('yourTime'), time: r.meeting.time } : null;
+  const unknown = r.type === UNKNOWN_TYPE;
+  // For an appointment the time to show is the appointment; otherwise the last day.
+  const meetKey = r.meeting ? { iso: r.meeting.iso, label: t('yourTime'), time: r.meeting.time } : null;
+  const dayKey = r.deadline ? { iso: r.deadline.iso, label: t('lastDay') } : null;
+  const key = (r.type.actions[0] === 'attend' ? meetKey || dayKey : dayKey || meetKey);
+  const phone = phoneFor(r);
 
+  // --- the next step: what to do and by when, with the buttons to do it ---
   const due = key ? (() => {
     const d = new Date(key.iso + 'T12:00:00');
     const month = d.toLocaleDateString(intlLocale(), { month: 'short' }).replace('.', '');
     const note = r.deadline?.estimated ? `<p class="note">${r.deadline.from === 'letter' ? t('estimated') : t('estimatedToday')}</p>` : '';
-    return `<div class="due ${r.urgency}" role="group" aria-label="${esc(key.label)}">
+    return `<div class="due ${urgencyOf(daysTo(key.iso))}" role="group" aria-label="${esc(key.label)}">
       <div class="cal" aria-hidden="true"><small>${esc(month)}</small><b>${d.getDate()}</b></div>
-      <div><div class="lbl">${esc(key.label)}</div><div class="when">${esc(fmtDate(key.iso))}${key.time ? ` · ${t('at')} <span class="num">${esc(key.time)}</span>` : ''}</div><div class="rel">${esc(relText(r.daysLeft))}</div>${note}</div>
+      <div><div class="lbl">${esc(key.label)}</div><div class="when">${esc(fmtDate(key.iso))}${key.time ? ` · ${t('at')} <span class="num">${esc(key.time)}</span>` : ''}</div><div class="rel">${esc(relText(daysTo(key.iso)))}</div>${note}</div>
     </div>`;
   })() : '';
+  const nsButtons = [
+    key ? `<button class="btn solid" type="button" id="calBtn">${ICON.cal}${t('calendar')}</button>` : '',
+    r.ocr ? `<button class="btn soft" type="button" data-copy="${esc(r.ocr)}">${ICON.copy}${t('copyOcr')}</button>` : '',
+    phone ? `<a class="btn soft" href="${telHref(phone.number)}">${ICON.phone}<span>${phone.name ? esc(t('callSender', phone.name)) : `${t('callNumber')} <span class="num">${esc(phone.number)}</span>`}</span></a>` : '',
+  ].filter(Boolean).join('');
+  const next = unknown && !key ? '' : `<section class="card next" aria-labelledby="nsH">
+    <h2 id="nsH" class="eyebrow">${t('nextStep')}</h2>
+    ${unknown ? '' : `<p class="nstext" data-say>${rt(nextStepText(r, tt, key))}</p>`}
+    ${due}
+    ${nsButtons ? `<div class="actions">${nsButtons}</div>` : ''}
+  </section>`;
 
+  // --- when the app is unsure: choose the type, call, or ask someone ---
+  const chooser = `<div class="chooser" id="chooser" hidden><label for="typeSel" class="sr-only">${t('chooseType')}</label><select id="typeSel"><option value="">${t('chooseType')} …</option>${LETTER_TYPES.map((ty) => `<option value="${ty.id}" ${ty.id === r.type.id && !unknown ? 'selected' : ''}>${esc(typeText(ty).title)}</option>`).join('')}</select></div>`;
+  const unsure = unknown ? `<section class="card unsure" role="status"><h2>${t('unsureTitle')}</h2><p style="margin:0 0 12px">${t('unsureText')}</p>
+      <div class="actions"><button class="btn solid" type="button" data-choose>${ICON.mail}${t('chooseType')}</button>${phone ? `<a class="btn soft" href="${telHref(phone.number)}">${ICON.phone}${t('callNumber')} <span class="num">${esc(phone.number)}</span></a>` : ''}<button class="btn soft" type="button" data-share>${ICON.share}${t('askHelp')}</button></div>${chooser}</section>`
+    : r.chosen ? `<div class="lowconf ok">${ic('check')}<span>${t('typeChosen')} <button type="button" class="linkbtn" data-choose>${t('wrongType')}</button></span></div>${chooser}`
+    : r.confidence < 0.45 ? `<div class="lowconf">${ic('help')}<span>${t('lowConfidence')} <button type="button" class="linkbtn" data-choose>${t('wrongType')}</button></span></div>${chooser}` : '';
+
+  // --- facts ---
   const rows = [];
   const copyBtn = (v) => `<button class="btn ghost sm" type="button" data-copy="${esc(v)}" aria-label="${t('copy')} ${esc(v)}">${ICON.copy}</button>`;
   if (r.amount) rows.push(`<div class="r"><span class="k">${t('amount')}</span><span class="v num">${esc(fmtMoney(r.amount.value))}</span>${copyBtn(String(r.amount.value).replace('.', ','))}</div>`);
@@ -259,7 +413,7 @@ function renderResult() {
   if (r.bankgiro) rows.push(`<div class="r"><span class="k">${t('bankgiro')}</span><span class="v num">${esc(r.bankgiro)}</span>${copyBtn(r.bankgiro)}</div>`);
   if (r.plusgiro) rows.push(`<div class="r"><span class="k">${t('plusgiro')}</span><span class="v num">${esc(r.plusgiro)}</span>${copyBtn(r.plusgiro)}</div>`);
   if (r.meeting?.place) rows.push(`<div class="r"><span class="k">${t('place')}</span><span class="v" dir="ltr">${esc(r.meeting.place)}</span></div>`);
-  if (r.clinic) rows.push(`<div class="r"><span class="k">${t('clinic')}</span><span class="v" dir="ltr">${esc(r.clinic.name)}${r.clinic.phone ? `<span class="num" style="display:block;font-weight:400">${esc(r.clinic.phone)}</span>` : ''}</span>${r.clinic.phone ? `<a class="btn ghost sm" href="tel:${esc(r.clinic.phone.replace(/[^\d+]/g, ''))}" aria-label="${t('call')} ${esc(r.clinic.phone)}">${ICON.phone}</a>` : ''}</div>`);
+  if (r.clinic) rows.push(`<div class="r"><span class="k">${t('clinic')}</span><span class="v" dir="ltr">${esc(r.clinic.name)}${r.clinic.phone ? `<span class="num" style="display:block;font-weight:400">${esc(r.clinic.phone)}</span>` : ''}</span>${r.clinic.phone ? `<a class="btn ghost sm" href="${telHref(r.clinic.phone)}" aria-label="${t('call')} ${esc(r.clinic.phone)}">${ICON.phone}</a>` : ''}</div>`);
   if (r.bistand) {
     const res = { granted: t('resGranted'), partly: t('resPartly'), refused: t('resRefused') }[r.bistand.outcome];
     rows.push(`<div class="r"><span class="k">${t('result')}</span><span class="v">${esc(res)}</span></div>`);
@@ -270,67 +424,69 @@ function renderResult() {
   if (r.placement?.unit) rows.push(`<div class="r"><span class="k">${t('unit')}</span><span class="v" dir="ltr">${esc(r.placement.unit)}${r.placement.group ? `<span style="display:block;font-weight:400">${esc(r.placement.group)}</span>` : ''}</span></div>`);
   if (r.placement?.start) rows.push(`<div class="r"><span class="k">${t('startDate')}</span><span class="v">${esc(fmtDate(r.placement.start))}</span></div>`);
   if (r.caseNumber) rows.push(`<div class="r"><span class="k">${t('caseNo')}</span><span class="v num">${esc(r.caseNumber)}</span>${copyBtn(r.caseNumber)}</div>`);
+  const payFacts = !!(r.amount || r.ocr || r.bankgiro || r.plusgiro);
 
   const kp = r.keyPoints;
   const hasKp = kp && (kp.headings.length || kp.phones.length || kp.sites.length || kp.actions.length);
-  const keyCard = hasKp ? `<section class="card"><h2>${t('keyPoints')}</h2><p class="small muted" style="margin:-4px 0 10px">${t('keyPointsNote')}</p>
+  const keyBody = hasKp ? `<p class="small muted" style="margin:0 0 10px">${t('keyPointsNote')}</p>
     ${kp.headings.length ? `<ul class="kp-heads" lang="sv" dir="ltr">${kp.headings.map((h) => `<li>${esc(h)}</li>`).join('')}</ul>` : ''}
-    ${kp.phones.length || kp.sites.length ? `<div class="actions" style="margin:10px 0">${kp.phones.map((p) => `<a class="btn soft sm" href="tel:${esc(p.number.replace(/[^\d+]/g, ''))}" dir="ltr">${ICON.phone}<span><span class="num">${esc(p.number)}</span>${p.label ? ` <span class="kp-lbl">· ${esc(p.label.slice(0, 52))}</span>` : ''}</span></a>`).join('')}${kp.sites.map((u) => `<a class="btn ghost sm" href="https://${esc(u)}" target="_blank" rel="noopener" dir="ltr">${ICON.web}${esc(u)}</a>`).join('')}</div>` : ''}
-    ${kp.actions.length ? `<ul class="kp-acts" lang="sv" dir="ltr">${kp.actions.map((a) => `<li>${highlight(a, r.glossary)}</li>`).join('')}</ul>` : ''}
-  </section>` : '';
-  const words = r.glossary?.length ? `<section class="card"><h2>${t('hardWords')}</h2><div class="words">${r.glossary.map((g, i) => `<button class="word" type="button" aria-expanded="false" data-word="${i}">${esc(g.term)}</button>`).join('')}</div><div id="wdef" aria-live="polite"></div></section>` : '';
+    ${kp.phones.length || kp.sites.length ? `<div class="actions" style="margin:10px 0">${kp.phones.map((p) => `<a class="btn soft sm" href="${telHref(p.number)}" dir="ltr">${ICON.phone}<span><span class="num">${esc(p.number)}</span>${p.label ? ` <span class="kp-lbl">· ${esc(p.label.slice(0, 52))}</span>` : ''}</span></a>`).join('')}${kp.sites.map((u) => `<a class="btn ghost sm" href="https://${esc(u)}" target="_blank" rel="noopener" dir="ltr">${ICON.web}${esc(u)}</a>`).join('')}</div>` : ''}
+    ${kp.actions.length ? `<ul class="kp-acts" lang="sv" dir="ltr">${kp.actions.map((a) => `<li>${highlight(a, r.glossary)}</li>`).join('')}</ul>` : ''}` : '';
+  const wordsBody = r.glossary?.length ? `<div class="words">${r.glossary.map((g, i) => `<button class="word" type="button" aria-expanded="false" data-word="${i}">${esc(g.term)}</button>`).join('')}</div><div id="wdef" aria-live="polite"></div>` : '';
 
   const senderWeb = r.sender?.web || (r.sender?.id && SENDERS.find((s) => s.id === r.sender.id)?.web);
-  const help = `<section class="card helpcard"><h2 style="margin:0">${t('help')}</h2>
-    ${kommun ? `<p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}${esc(kommun.short)} · <span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div>` : ''}
+  const helpBody = `<div class="helpcard">
+    <div class="actions"><button class="btn solid" type="button" data-share>${ICON.share}${t('askHelp')}</button>${phone ? `<a class="btn soft" href="${telHref(phone.number)}">${ICON.phone}<span>${phone.name ? esc(t('callSender', phone.name)) : `${t('callNumber')} <span class="num">${esc(phone.number)}</span>`}</span></a>` : ''}</div>
+    ${kommun ? `<p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="${telHref(kommun.phone)}">${ICON.phone}${esc(kommun.short)} · <span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div>` : ''}
     ${senderWeb ? `<div class="actions"><a class="btn ghost sm" href="${esc(senderWeb)}" target="_blank" rel="noopener">${ICON.web}${t('senderSite')}${r.sender?.name ? ': ' + esc(r.sender.name) : ''}</a></div>` : ''}
-  </section>`;
+  </div>`;
 
-  const textCard = current.text ? `<section class="card"><details id="txt"><summary style="cursor:pointer;font-weight:600">${t('showText')}</summary>
-      <div style="margin-top:10px" class="lettertext" id="ltext">${highlight(r.text, r.glossary)}</div>
+  const textBody = current.text ? `<div class="lettertext" id="ltext">${highlight(r.text, r.glossary)}</div>
       ${L() !== 'sv' && 'Translator' in self ? `<div class="actions" style="margin-top:10px"><button class="btn soft sm" type="button" id="trBtn">${ICON.translate}${t('translate')}</button></div><div id="trOut"></div>` : ''}
       <p class="small muted" style="margin:14px 0 6px">${t('fixText')}</p>
       <textarea class="edit" id="editT" aria-label="${t('showText')}" spellcheck="false">${esc(current.text)}</textarea>
-      <div class="actions" style="margin-top:8px"><button class="btn solid sm" type="button" id="reBtn">${t('reanalyze')}</button></div>
-    </details></section>` : '';
+      <div class="actions" style="margin-top:8px"><button class="btn solid sm" type="button" id="reBtn">${t('reanalyze')}</button></div>` : '';
 
   const isSaved = !!current.savedId;
+  const pagesBar = current.text && !current.sample ? `<div class="pagesbar">${ic('page')}<span>${esc(t('pages', current.pages || 1))}</span><button class="btn ghost sm" type="button" id="addPage">${ic('plus')}${t('addPage')}</button></div>` : '';
+
   view(`<div style="display:contents">
     <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
     <section class="res-head">
       <span class="chip">${t('from')}: ${esc(r.sender?.name || t('unknownSender'))}</span>
-      <h2 tabindex="-1" id="rTitle">${rt(tt.title)}</h2>
-      ${r.type !== UNKNOWN_TYPE && r.confidence < 0.45 ? `<div class="lowconf">${ICON.help.replace('<svg', '<svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2"')}${t('lowConfidence')}</div>` : ''}
+      <h2 tabindex="-1" id="rTitle" data-say>${rt(tt.title)}</h2>
+      ${pagesBar}
     </section>
-    ${due}
-    ${r.type === UNKNOWN_TYPE ? keyCard : ''}
-    <div class="actbar">
-      ${key ? `<button class="btn solid wide" type="button" id="calBtn">${ICON.cal}${t('calendar')}</button>` : ''}
-      <button class="btn soft" type="button" id="spkBtn" aria-pressed="false" ${canSpeak() ? '' : 'hidden'}>${ICON.speak}<span>${t('listen')}</span></button>
-      <button class="btn soft" type="button" id="saveBtn" ${isSaved ? 'disabled' : ''}>${ICON.save}${isSaved ? t('saved') : t('save')}</button>
+    ${unsure}
+    ${next}
+    <div class="tiles" role="group">
+      <button class="tile" type="button" id="spkBtn" aria-pressed="false" ${canSpeak() ? '' : 'hidden'}>${ICON.speak}<span>${t('listen')}</span></button>
+      <button class="tile" type="button" id="saveBtn" ${isSaved ? 'disabled' : ''}>${key ? ICON.bell : ICON.save}<span>${isSaved ? t('saved') : key ? t('saveRemind') : t('save')}</span></button>
+      <button class="tile" type="button" data-share>${ICON.share}<span>${t('share')}</span></button>
     </div>
+    <p class="small muted savenote" id="saveNote" role="status"></p>
     <div id="voiceHelp" aria-live="polite"></div>
-    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0">${rt(tt.what)}</p>
+    <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0" data-say>${rt(tt.what)}</p>
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(sv.what)}</p></details>` : ''}
     </section>
     <section class="card"><h2>${t('todo')}</h2>
-      <ol class="todo">${tt.todo.map((s) => `<li><span>${rt(s)}</span></li>`).join('')}</ol>
-      <div class="tip">${ICON.bulb}<span>${rt(tt.tip)}</span></div>
+      <ol class="todo">${tt.todo.map((s) => `<li data-say><span>${rt(s)}</span></li>`).join('')}</ol>
+      <div class="tip" data-say>${ICON.bulb}<span>${rt(tt.tip)}</span></div>
       ${officialHtml(r.type.id)}
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}
     </section>
     ${docsCard(r.documents)}
-    ${r.type === UNKNOWN_TYPE ? '' : keyCard}
-    ${rows.length ? `<section class="card"><h2>${t('details')}</h2><div class="kv">${rows.join('')}</div></section>` : ''}
-    ${words}
-    ${help}
-    ${textCard}
+    ${rows.length ? fold('fFacts', t('details'), `<div class="kv">${rows.join('')}</div>`, payFacts) : ''}
+    ${hasKp ? fold('fKey', t('keyPoints'), keyBody, unknown) : ''}
+    ${wordsBody ? fold('fWords', t('hardWords'), wordsBody, false, ` <span class="badge">${r.glossary.length}</span>`) : ''}
+    ${fold('fHelp', t('help'), helpBody)}
+    ${textBody ? fold('fText', t('showText'), textBody) : ''}
     <p class="disc">${t('disclaimer')}</p>
   </div>`, '');
 
   bindDocs(r.documents);
   $('#rTitle').focus({ preventScroll: true });
-  $('#backBtn').onclick = () => { location.hash = '#/'; };
+  $('#backBtn').onclick = () => { location.hash = current.savedId ? '#/brev' : '#/'; };
   main.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => {
     try { await navigator.clipboard.writeText(b.dataset.copy); toast(t('copied')); } catch { toast(b.dataset.copy); }
   }));
@@ -341,10 +497,29 @@ function renderResult() {
     $('#wdef').innerHTML = open ? '' : `<div class="worddef"><b lang="sv">${esc(g.term)}</b>${esc(g[L()])}${L() !== 'sv' ? `<div class="small muted" lang="sv" dir="ltr" style="margin-top:4px">${esc(g.sv)}</div>` : ''}</div>`;
     b.setAttribute('aria-expanded', String(!open));
   }));
+  main.querySelectorAll('[data-share]').forEach((b) => (b.onclick = () => shareLetter(r, tt, key)));
+  main.querySelectorAll('[data-choose]').forEach((b) => (b.onclick = () => { const c = $('#chooser'); c.hidden = false; $('#typeSel').focus(); }));
+  if ($('#typeSel')) $('#typeSel').onchange = (e) => {
+    if (!e.target.value) return;
+    const res = analyze(current.text || '', { typeId: e.target.value });
+    current = { ...current, result: res, typeId: e.target.value, savedId: null };
+    renderResult();
+  };
   if (key) $('#calBtn').onclick = () => addToCalendar(r, tt, key);
-  $('#spkBtn').onclick = (e) => speak(e.currentTarget, r, tt, key);
-  $('#saveBtn').onclick = (e) => { saveCurrent(); e.currentTarget.disabled = true; e.currentTarget.innerHTML = ICON.save + t('saved'); toast(t('saved')); };
-  if ($('#reBtn')) $('#reBtn').onclick = () => { const res = analyze($('#editT').value); current = { result: res, text: res.text, savedId: null }; renderResult(); };
+  $('#spkBtn').onclick = (e) => speak(e.currentTarget);
+  $('#saveBtn').onclick = async (e) => {
+    const btn = e.currentTarget;
+    const s = saveCurrent();
+    btn.disabled = true; btn.querySelector('span').textContent = t('saved');
+    const note = $('#saveNote');
+    if (key) {
+      const res = await scheduleReminders(s);
+      note.textContent = res === 'on' ? t('remindersOn') : res === 'off' ? t('remindersOff') : t('remindersWeb');
+      toast(t('saved'));
+    } else toast(t('saved'));
+  };
+  if ($('#addPage')) $('#addPage').onclick = () => openPicker('cam', 'append');
+  if ($('#reBtn')) $('#reBtn').onclick = () => { const res = analyze($('#editT').value, { typeId: current.typeId }); current = { ...current, result: res, text: res.text, savedId: null }; renderResult(); };
   if ($('#trBtn')) $('#trBtn').onclick = () => translateText(r.text);
 }
 
@@ -359,15 +534,80 @@ function highlight(text, glossary) {
 function saveCurrent() {
   const r = current.result;
   const id = Date.now().toString(36);
-  saved.push({
+  const s = {
     id, at: toISO(new Date()), typeId: r.type.id, sender: r.sender,
     deadline: r.deadline ? { iso: r.deadline.iso, estimated: r.deadline.estimated, from: r.deadline.from } : null,
     meeting: r.meeting ? { iso: r.meeting.iso, time: r.meeting.time, place: r.meeting.place } : null,
     amount: r.amount ? { value: r.amount.value } : null, ocr: r.ocr, ocrValid: r.ocrValid, bankgiro: r.bankgiro, plusgiro: r.plusgiro, caseNumber: r.caseNumber,
-  });
+    documents: r.documents || null, bistand: r.bistand || null, placement: r.placement || null, interpreter: r.interpreter || null,
+    clinic: r.clinic || null, chosen: !!r.chosen, done: false,
+  };
+  saved.push(s);
   saved = saved.slice(-50);
-  store.set('bh.saved', saved);
+  saveSaved();
   current.savedId = id;
+  return s;
+}
+
+// ---------- reminders (Android app: local notifications on the phone, nothing leaves it) ----------
+const notifier = () => window.Capacitor?.Plugins?.LocalNotifications;
+const notifIds = (s) => { const base = (parseInt(s.id, 36) % 200000000) * 4; return [base + 1, base + 2]; };
+async function scheduleReminders(s) {
+  const ln = notifier();
+  if (!ln) return 'web';
+  const iso = keyOf(s);
+  try {
+    let perm = await ln.checkPermissions();
+    if (perm.display !== 'granted') perm = await ln.requestPermissions();
+    if (perm.display !== 'granted') return 'off';
+    const type = typeById(s.typeId), tt = typeText(type);
+    const label = s.deadline ? t('lastDay') : t('yourTime');
+    const ids = notifIds(s);
+    const list = [3, 1].map((daysBefore, i) => {
+      const at = new Date(iso + 'T09:00:00');
+      at.setDate(at.getDate() - daysBefore);
+      return { id: ids[i], at, daysBefore };
+    }).filter((n) => n.at > new Date()).map((n) => ({
+      id: n.id,
+      title: tt.title,
+      body: `${label} ${t('notifIn', n.daysBefore)}: ${fmtShort(iso)}${s.meeting?.time ? `, ${t('at')} ${s.meeting.time}` : ''}`,
+      schedule: { at: n.at, allowWhileIdle: true },
+      isExactNotification: false,
+      extra: { route: `#/sparat/${s.id}` },
+    }));
+    if (list.length) await ln.schedule({ notifications: list });
+    return 'on';
+  } catch (e) { console.warn(e); return 'off'; }
+}
+async function cancelReminders(s) {
+  const ln = notifier();
+  if (!ln) return;
+  try { await ln.cancel({ notifications: notifIds(s).map((id) => ({ id })) }); } catch { /* nothing scheduled */ }
+}
+try {
+  notifier()?.addListener('localNotificationActionPerformed', (e) => { const r = e?.notification?.extra?.route; if (r) location.hash = r; });
+} catch { /* web */ }
+
+// ---------- share: ask someone for help ----------
+async function shareLetter(r, tt, key) {
+  const sv = r.type.sv;
+  const when = key ? `${key.label}: ${fmtDate(key.iso)}${key.time ? `, ${t('at')} ${key.time}` : ''}` : '';
+  const block = (x, labelTodo) => [x.title, '', x.what, '', `${labelTodo.replace(/[?:？؟]\s*$/, '')}:`, ...x.todo.map((s, i) => `${i + 1}. ${s}`)].join('\n');
+  const parts = [t('shareIntro'), '', block(tt, t('todo'))];
+  if (when) parts.push('', when);
+  if (L() !== 'sv') {
+    const svWhen = key ? `${key.time ? 'Tid' : 'Sista dag'}: ${key.iso}${key.time ? ` kl. ${key.time}` : ''}` : '';
+    parts.push('', `— ${t('shareSv')} —`, block(sv, 'Vad ska du göra'), ...(svWhen ? ['', svWhen] : []));
+  }
+  if (r.sender?.name) parts.push('', `${t('from')}: ${r.sender.name}`);
+  const text = parts.join('\n');
+  const title = tt.title;
+  try {
+    const cap = window.Capacitor?.Plugins?.Share;
+    if (cap) { await cap.share({ title, text, dialogTitle: t('askHelp') }); return; }
+    if (navigator.share) { await navigator.share({ title, text }); return; }
+  } catch (e) { if (e?.name === 'AbortError' || /cancel/i.test(String(e?.message))) return; }
+  try { await navigator.clipboard.writeText(text); toast(t('shareCopied')); } catch { toast('—'); }
 }
 
 // ---------- calendar (.ics) ----------
@@ -401,11 +641,12 @@ function addToCalendar(r, tt, key) {
   setTimeout(() => URL.revokeObjectURL(a.href), 4000);
 }
 
-// ---------- read aloud (on-device voices) ----------
+// ---------- read aloud (on-device voices), one part at a time with the part highlighted ----------
 const nativeTts = () => window.Capacitor?.Plugins?.TextToSpeech;
 let speaking = false;
 function stopSpeech() {
   speaking = false;
+  document.querySelectorAll('.reading').forEach((el) => el.classList.remove('reading'));
   try { nativeTts()?.stop(); } catch { /* ignore */ }
   try { speechSynthesis.cancel(); } catch { /* not supported */ }
 }
@@ -429,36 +670,47 @@ function showVoiceHelp() {
     } catch { toast(t('voiceHelpWeb')); }
   };
 }
-async function speak(btn, r, tt, key) {
+
+function sayWeb(text, voice, lang) {
+  return new Promise((resolve) => {
+    const u = new SpeechSynthesisUtterance(text);
+    u.lang = voice?.lang || lang;
+    if (voice) u.voice = voice;
+    u.rate = 0.92;
+    u.onend = u.onerror = () => resolve();
+    speechSynthesis.speak(u);
+  });
+}
+async function speak(btn) {
   const label = btn.querySelector('span');
-  const done = () => { speaking = false; btn.setAttribute('aria-pressed', 'false'); label.textContent = t('listen'); };
-  if (speaking) { stopSpeech(); done(); return; }
-  const parts = [tt.title + '.', tt.what];
-  if (key) parts.push(`${key.label}: ${fmtDate(key.iso)}${key.time ? ', ' + t('at') + ' ' + key.time : ''}. ${relText(r.daysLeft)}.`);
-  parts.push(t('todo'), ...tt.todo, tt.tip);
-  const text = parts.join(' ');
+  const done = () => { stopSpeech(); btn.setAttribute('aria-pressed', 'false'); label.textContent = t('listen'); };
+  if (speaking) { done(); return; }
+  const parts = [...main.querySelectorAll('[data-say]')].map((el) => ({ el, text: el.textContent.replace(/\s+/g, ' ').trim() })).filter((p) => p.text);
   const lang = LOCALES[L()];
-  speaking = true; btn.setAttribute('aria-pressed', 'true'); label.textContent = t('stop');
   const tts = nativeTts();
+  let voice = null;
   if (tts) {
-    try {
-      const { supported } = await tts.isLanguageSupported({ lang }).catch(() => ({ supported: true }));
-      if (!supported) { done(); return showVoiceHelp(); }
-      const vh = $('#voiceHelp'); if (vh) vh.innerHTML = '';
-      await tts.speak({ text, lang, rate: 0.95 });
-    } catch { if (speaking) showVoiceHelp(); }
-    return done();
+    const { supported } = await tts.isLanguageSupported({ lang }).catch(() => ({ supported: true }));
+    if (!supported) return showVoiceHelp();
+  } else {
+    if (!('speechSynthesis' in window)) return toast(t('noVoice'));
+    const voices = speechSynthesis.getVoices();
+    voice = voices.find((v) => v.lang.toLowerCase().startsWith(L()));
+    if (voices.length && !voice) return showVoiceHelp();
   }
-  if (!('speechSynthesis' in window)) { done(); return toast(t('noVoice')); }
-  const voices = speechSynthesis.getVoices();
-  const voice = voices.find((v) => v.lang.toLowerCase().startsWith(L()));
-  if (voices.length && !voice) { done(); return showVoiceHelp(); }
-  const u = new SpeechSynthesisUtterance(text);
-  u.lang = voice?.lang || lang;
-  if (voice) u.voice = voice;
-  u.rate = 0.92;
-  u.onend = u.onerror = done;
-  speechSynthesis.speak(u);
+  const vh = $('#voiceHelp'); if (vh) vh.innerHTML = '';
+  speaking = true; btn.setAttribute('aria-pressed', 'true'); label.textContent = t('stop');
+  for (const p of parts) {
+    if (!speaking) return;
+    document.querySelectorAll('.reading').forEach((el) => el.classList.remove('reading'));
+    p.el.classList.add('reading');
+    p.el.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    try {
+      if (tts) await tts.speak({ text: p.text, lang, rate: 0.95 });
+      else await sayWeb(p.text, voice, lang);
+    } catch { if (speaking) { done(); return showVoiceHelp(); } }
+  }
+  if (speaking) done();
 }
 
 // ---------- on-device translation (browsers that ship the Translator API) ----------
@@ -598,18 +850,54 @@ async function genView() {
   };
 }
 
+// ---------- my letters ----------
+function lettersView() {
+  const groups = [
+    [t('grpUpcoming'), upcoming()],
+    [t('grpNoDate'), saved.filter((s) => !s.done && !keyOf(s)).reverse()],
+    [t('grpPast'), saved.filter((s) => !s.done && keyOf(s) && daysTo(keyOf(s)) < 0).sort((a, b) => keyOf(b).localeCompare(keyOf(a)))],
+    [t('grpDone'), saved.filter((s) => s.done).reverse()],
+  ].filter(([, list]) => list.length);
+  view(`<div style="display:contents">
+    <h2 style="margin:4px 4px 0;font-size:1.3rem" tabindex="-1" id="lT">${t('lettersTitle')}</h2>
+    <p class="muted small" style="margin:0 4px">${t('lettersIntro')}</p>
+    ${groups.length ? groups.map(([title, list]) => `<section class="card sec"><h2>${esc(title)} <span class="badge">${list.length}</span></h2><div class="list">${list.map((s) => letterRow(s, { actions: true })).join('')}</div></section>`).join('')
+      : `<section class="card empty"><div class="ob-art small" aria-hidden="true">${ic('mail', 40)}</div><p style="margin:0">${t('lettersEmpty')}</p><button class="btn solid" type="button" id="lCam">${ICON.camera}${t('takePhoto')}</button></section>`}
+  </div>`, 'brev');
+  if ($('#lCam')) $('#lCam').onclick = () => openPicker('cam');
+  main.querySelectorAll('[data-done]').forEach((b) => (b.onclick = async () => {
+    const s = saved.find((x) => x.id === b.dataset.done); if (!s) return;
+    s.done = !s.done; saveSaved();
+    if (s.done) await cancelReminders(s); else if (keyOf(s)) await scheduleReminders(s);
+    lettersView();
+  }));
+  main.querySelectorAll('[data-del]').forEach((b) => (b.onclick = async () => {
+    if (!confirm(t('confirmRemove'))) return;
+    const s = saved.find((x) => x.id === b.dataset.del);
+    if (s) await cancelReminders(s);
+    saved = saved.filter((x) => x.id !== b.dataset.del); saveSaved();
+    toast(t('removed')); lettersView();
+  }));
+}
+
 // ---------- more / settings ----------
 function moreView() {
   const kommun = KOMMUNER[prefs.kommun];
+  const sizes = [t('sizeNormal'), t('sizeLarge'), t('sizeXL')];
   view(`<div style="display:contents">
     <h2 style="margin:4px 4px 0;font-size:1.3rem">${t('moreTitle')}</h2>
     <section class="card"><h2>${t('settings')}</h2>
       <div class="set"><label for="sLang">${t('language')}</label><select id="sLang">${Object.entries(LANGS).map(([k, v]) => `<option value="${k}" lang="${k}">${v}</option>`).join('')}</select></div>
       ${IN_REVIEW.includes(L()) ? `<p class="small muted" style="margin:4px 0 8px">${t('reviewNote')}</p>` : ''}
       <div class="set"><label for="sKom">${t('kommun')}</label><select id="sKom"><option value="">—</option>${Object.entries(KOMMUNER).map(([k, v]) => `<option value="${k}">${esc(v.name)}</option>`).join('')}</select></div>
-      <div class="set"><label for="sBig">${t('textSize')}</label><span class="switch"><input type="checkbox" id="sBig" ${prefs.big ? 'checked' : ''}><i></i></span></div>
+      <div class="set col"><span id="szL">${t('textSizeLabel')}</span><div class="seg" role="radiogroup" aria-labelledby="szL">${sizes.map((s, i) => `<button type="button" role="radio" aria-checked="${prefs.size === i}" data-size="${i}" style="font-size:${[1, 1.12, 1.25][i]}em">${esc(s)}</button>`).join('')}</div></div>
+      <div class="set"><label for="sHc">${t('contrast')}</label><span class="switch"><input type="checkbox" id="sHc" ${prefs.contrast ? 'checked' : ''}><i></i></span></div>
     </section>
-    ${kommun ? `<section class="card helpcard"><h2 style="margin:0">${t('help')} · ${esc(kommun.short)}</h2><p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="tel:${kommun.phone.replace(/[^\d+]/g, '')}">${ICON.phone}<span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div></section>` : ''}
+    ${kommun ? kommunHelp(kommun) : ''}
+    <section class="card"><div class="list">
+      <a class="li" href="#/typer"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${t('navTypes')}</span><span class="s">${t('typesIntro')}</span></span>${ICON.chev}</a>
+      <a class="li" href="#/ord"><span class="ic">${ICON.book}</span><span class="tx"><span class="t">${t('navWords')}</span><span class="s">${t('wordsIntro')}</span></span>${ICON.chev}</a>
+    </div></section>
     <section class="card"><h2>${t('staffTitle')}</h2><a class="li" href="#/brevkoden"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${t('staffLink')}</span></span>${ICON.chev}</a></section>
     <section class="card"><h2>${t('about')}</h2><p style="margin:0">${t('aboutText')}</p></section>
     <section class="card"><h2>${t('privacy')}</h2><ul class="clean">${T[L()].privacyItems.map((x) => `<li>${esc(x)}</li>`).join('')}</ul></section>
@@ -621,25 +909,33 @@ function moreView() {
   $('#sKom').value = prefs.kommun || '';
   $('#sLang').onchange = (e) => { prefs.lang = e.target.value; savePrefs(); applyLang(); moreView(); };
   $('#sKom').onchange = (e) => { prefs.kommun = e.target.value; savePrefs(); moreView(); };
-  $('#sBig').onchange = (e) => { prefs.big = e.target.checked; savePrefs(); applyLang(); };
-  $('#clr').onclick = () => { if (confirm(t('confirmClear'))) { saved = []; store.set('bh.saved', saved); toast(t('cleared')); } };
+  main.querySelectorAll('[data-size]').forEach((b) => (b.onclick = () => { prefs.size = +b.dataset.size; savePrefs(); applyLang(); moreView(); main.querySelector(`[data-size="${prefs.size}"]`)?.focus(); }));
+  $('#sHc').onchange = (e) => { prefs.contrast = e.target.checked; savePrefs(); applyLang(); };
+  $('#clr').onclick = async () => {
+    if (!confirm(t('confirmClear'))) return;
+    for (const s of saved) await cancelReminders(s);
+    saved = []; saveSaved(); toast(t('cleared'));
+  };
 }
 
 // ---------- router ----------
 function route() {
   const h = location.hash || '#/';
   if (busy && h === '#/') busy.cancelled = true;
+  // A QR code on a letter opens its explanation at once; everyone else starts with the short introduction.
+  if (!prefs.onboarded && !h.startsWith('#/kod/')) return onboarding(0);
   if (h === '#/ord') glossaryView();
   else if (h === '#/typer') typesView();
   else if (h.startsWith('#/typ/')) typeView(decodeURIComponent(h.slice(6)));
   else if (h === '#/mer') moreView();
+  else if (h === '#/brev') lettersView();
   else if (h === '#/brevkoden') genView();
   else if (h.startsWith('#/kod/')) { const [k, id] = h.slice(6).split('/').map(decodeURIComponent); kodView(k, id); }
   else if (h === '#/resultat') renderResult();
   else if (h.startsWith('#/sparat/')) {
     const s = saved.find((x) => x.id === decodeURIComponent(h.slice(9)));
     if (!s) return home();
-    current = { result: fromSaved(s), text: null, savedId: s.id };
+    current = { result: fromSaved(s), text: null, savedId: s.id, pages: 1 };
     renderResult();
   } else home();
   if (h !== '#/resultat' && !h.startsWith('#/sparat/') && !h.startsWith('#/typ/') && !h.startsWith('#/kod/')) focusMain();

@@ -1,6 +1,7 @@
 import fa from './lang/fa.js';
 import ru from './lang/ru.js';
 import uk from './lang/uk.js';
+import ux from './lang/ux.js';
 // Interface texts. sv = lätt svenska, ar = Arabic, en = English.
 export const LANGS = { sv: 'Svenska', en: 'English', ar: 'العربية', fa: 'فارسی', ru: 'Русский', uk: 'Українська' };
 export const LOCALES = { sv: 'sv-SE', en: 'en-GB', ar: 'ar', fa: 'fa-IR', ru: 'ru-RU', uk: 'uk-UA' };
@@ -180,5 +181,6 @@ export const T = {
 T.fa = fa.ui;
 T.ru = ru.ui;
 T.uk = uk.ui;
+for (const [k, v] of Object.entries(ux)) Object.assign(T[k], v);
 // Languages whose texts still wait for review by a native speaker.
 export const IN_REVIEW = ['fa', 'ru', 'uk'];

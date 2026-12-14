@@ -1,6 +1,6 @@
 {
   "name": "brevhjalpen",
-  "version": "0.3.5",
+  "version": "0.4.0",
   "description": "Brevhjälpen – förstå brev från myndigheter. Allt körs på telefonen.",
   "scripts": {
     "test": "node --test test/*.mjs",
@@ -11,6 +11,8 @@
     "@capacitor-community/text-to-speech": "^8.0.2",
     "@capacitor/android": "^8.6.3",
     "@capacitor/core": "^8.6.3",
+    "@capacitor/local-notifications": "^8.3.1",
+    "@capacitor/share": "^8.0.3",
     "@tesseract.js-data/swe": "^1.0.0",
     "tesseract.js": "^6.0.1"
   },

@@ -112,6 +112,39 @@ function findAmounts(text) {
   return out;
 }
 
+// The list of documents to hand in, as the letter gives it ("De här är dokumenten du behöver inkomma med:").
+// Kept in Swedish, grouped under the letter's own headings ("Banken:", "Skatteverket:").
+const DOCS_HEAD = /(dokument(?:en)?|handlingar(?:na)?|underlag(?:en)?)\s+(?:som\s+)?(?:du|ni)\s+beh[öo]ver\s+(?:inkomma|l[äa]mna\s+in|skicka\s+in|ta\s+med)|(?:ta\s+med|skicka\s+in|l[äa]mna\s+in)\s+(?:f[öo]ljande|dessa)\s+(?:dokument|handlingar|underlag)/i;
+const DOCS_STOP = /^(beroende p[åa]|med v[äa]nlig|v[äa]nliga h[äa]lsningar|h[äa]lsningar|om du har fr[åa]gor)/i;
+const BULLET = /^\s*[·•∙●▪◦\-–—*:.»>+]\s+/;
+export function findDocuments(rawText) {
+  const lines = rawText.split('\n');
+  const start = lines.findIndex((l) => DOCS_HEAD.test(l));
+  if (start < 0) return null;
+  const groups = [{ name: null, items: [] }];
+  let count = 0;
+  let last = null;
+  for (const raw of lines.slice(start + 1)) {
+    const line = raw.replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+    if (DOCS_STOP.test(line) || count >= 80) break;
+    const bulleted = BULLET.test(raw);
+    const text = line.replace(BULLET, '').trim();
+    if (!bulleted && /^[A-ZÅÄÖ][A-Za-zÅÄÖåäö/ -]{1,30}:$/.test(text)) {
+      groups.push({ name: text.slice(0, -1), items: [] });
+      last = null;
+      continue;
+    }
+    if (!bulleted && last && /^[a-zåäö(]/.test(text)) { last.text += ' ' + text; continue; } // a wrapped line
+    if (text.length < 3) continue;
+    last = { text };
+    groups[groups.length - 1].items.push(last);
+    count++;
+  }
+  const out = groups.filter((g) => g.items.length).map((g) => ({ name: g.name, items: g.items.map((i) => i.text) }));
+  return count >= 2 ? out : null;
+}
+
 function luhn(num) {
   let sum = 0;
   const digits = num.split('').reverse().map(Number);
@@ -300,6 +333,7 @@ export function analyze(rawText, { today = new Date() } = {}) {
     placement,
     bistand,
     interpreter,
+    documents: findDocuments(masked),
     keyPoints: keyPoints(maskPersonnummer(text)),
   };
 }

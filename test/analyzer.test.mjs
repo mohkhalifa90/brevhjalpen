@@ -211,3 +211,19 @@ test('Västerås: activity requirement decision', () => {
   assert.equal(r.type.id, 'kommun_aktivitet');
   assert.equal(r.deadline.iso, '2026-12-31');
 });
+
+test('Documents list is taken from the letter, grouped by its headings', () => {
+  const r = analyze(fx('vas_besok.txt'), { today: new Date('2026-12-14T12:00:00') });
+  assert.deepEqual(r.documents.map((g) => g.name), [null, 'Banken', 'Skatteverket', 'Övrigt']);
+  assert.equal(r.documents[0].items[0], 'Legitimation/uppehållstillståndskort');
+  assert.equal(r.documents.flatMap((g) => g.items).length, 5);
+  // A wrapped item is joined; OCR often turns the bullet into ":" or "."
+  const ocr = analyze('Ta med följande dokument:\n: Kontoutdrag 3 månader tillbaka\nfrån alla dina konton\n. Hyreskontrakt med underskrift\nMed vänlig hälsning', {});
+  assert.deepEqual(ocr.documents, [{ name: null, items: ['Kontoutdrag 3 månader tillbaka från alla dina konton', 'Hyreskontrakt med underskrift'] }]);
+});
+
+test('Hard words from financial assistance letters are explained', () => {
+  const r = analyze(fx('vas_beslut_delavslag.txt') + '\nBarnperspektivet har beaktats. Kostnader för telefon ingår i riksnormen.', {});
+  const terms = r.glossary.map((g) => g.term);
+  for (const w of ['ekonomiskt bistånd', 'barnperspektiv', 'skälig levnadsnivå', 'riksnorm']) assert.ok(terms.includes(w), w);
+});

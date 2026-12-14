@@ -4,7 +4,7 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
 
-const VERSION = '0.3.4';
+const VERSION = '0.3.5';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -201,6 +201,38 @@ function fromSaved(s) {
   return { ...s, type: typeById(s.typeId), text: null, glossary: [], daysLeft, urgency, confidence: 1 };
 }
 
+// ---------- documents checklist ----------
+// The documents the letter asks for, in Swedish as written, with ticks kept on this device only.
+const docsKey = (docs) => 'bh.docs.' + [...JSON.stringify(docs)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7).toString(36);
+function docsCard(docs) {
+  if (!docs) return '';
+  let n = 0;
+  const groups = docs.map((g) => `${g.name ? `<h3 class="docgrp" lang="sv" dir="ltr">${esc(g.name)}</h3>` : ''}<ul class="docs" lang="sv" dir="ltr">${g.items.map((it) => {
+    const id = `doc${n++}`;
+    return `<li><input type="checkbox" id="${id}" data-i="${n - 1}"><label for="${id}">${esc(it)}</label></li>`;
+  }).join('')}</ul>`).join('');
+  return `<section class="card" id="docsCard"><h2>${t('docsTitle')} <span class="docscount" id="docsCount"></span></h2>
+    <p class="muted" style="margin-top:0">${t('docsNote')}</p>${groups}</section>`;
+}
+function bindDocs(docs) {
+  const card = $('#docsCard');
+  if (!docs || !card) return;
+  const key = docsKey(docs);
+  let done = [];
+  try { done = JSON.parse(localStorage.getItem(key) || '[]'); } catch { /* storage unavailable */ }
+  const boxes = [...card.querySelectorAll('input[type=checkbox]')];
+  const update = () => { $('#docsCount').textContent = `${boxes.filter((b) => b.checked).length}/${boxes.length}`; };
+  boxes.forEach((b) => {
+    b.checked = done.includes(+b.dataset.i);
+    b.onchange = () => {
+      done = boxes.filter((x) => x.checked).map((x) => +x.dataset.i);
+      try { localStorage.setItem(key, JSON.stringify(done)); } catch { /* ignore */ }
+      update();
+    };
+  });
+  update();
+}
+
 function renderResult() {
   if (!current) return home();
   const r = current.result;
@@ -287,6 +319,7 @@ function renderResult() {
       ${officialHtml(r.type.id)}
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}
     </section>
+    ${docsCard(r.documents)}
     ${r.type === UNKNOWN_TYPE ? '' : keyCard}
     ${rows.length ? `<section class="card"><h2>${t('details')}</h2><div class="kv">${rows.join('')}</div></section>` : ''}
     ${words}
@@ -295,6 +328,7 @@ function renderResult() {
     <p class="disc">${t('disclaimer')}</p>
   </div>`, '');
 
+  bindDocs(r.documents);
   $('#rTitle').focus({ preventScroll: true });
   $('#backBtn').onclick = () => { location.hash = '#/'; };
   main.querySelectorAll('[data-copy]').forEach((b) => (b.onclick = async () => {

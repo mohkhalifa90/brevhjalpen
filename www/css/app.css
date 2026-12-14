@@ -218,3 +218,12 @@ ul.clean{margin:6px 0 0;padding-inline-start:20px;display:flex;flex-direction:co
 .voicehelp{background:var(--med-soft);border:1px solid var(--sun);border-radius:14px;padding:12px 14px;margin:0 0 14px;color:var(--ink)}
 .voicehelp p{margin:0 0 10px;line-height:1.5}
 .voicehelp p:last-child{margin:0}
+
+.docgrp{font-size:15px;margin:14px 0 4px;color:var(--brand)}
+.docs{list-style:none;margin:0;padding:0}
+.docs li{display:flex;gap:10px;align-items:flex-start;padding:7px 0;border-top:1px solid rgba(0,0,0,.07)}
+.docs li:first-child{border-top:0}
+.docs input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--brand)}
+.docs label{line-height:1.45;cursor:pointer}
+.docs input:checked+label{text-decoration:line-through;opacity:.6}
+.docscount{font-size:14px;font-weight:600;color:var(--brand);margin-inline-start:6px}

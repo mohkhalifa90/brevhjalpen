@@ -2,6 +2,10 @@
 // fa, ru and uk wait for review by a native speaker, like the other texts in those languages.
 export default {
   sv: {
+    nsForm: 'Fyll i blanketten del för del, skriv under och lämna in den.',
+    formGuide: 'Del för del i blanketten',
+    pageOf: (i, n) => `Sida ${i} av ${n}`, pickImages: 'Välj bilder',
+    explainTitle: 'Vad brevet säger', explainNote: 'Meningar som appen känner igen i ditt brev, förklarade på enkelt språk.', whyTitle: 'Varför blev beslutet så?', kReason: 'Skäl', kConsequence: 'Följden', kDuty: 'Din skyldighet', kAction: 'Gör så här', kRight: 'Din rättighet', kInfo: 'Bra att veta', inLetter: 'Så står det i brevet', youCan: 'Det kan du göra', grantedAmount: 'Beviljat belopp', deduction: (n) => `Avdrag: ${n} dagar av riksnormen`,
     navLetters: 'Mina brev',
     obChoose: 'Välj ditt språk', obNext: 'Nästa', obSkip: 'Hoppa över', obStart: 'Börja', obBack: 'Tillbaka',
     ob1Title: 'Fotografera brevet', ob1Text: 'Lägg brevet på ett bord och ta en bild. Har brevet flera sidor kan du lägga till dem.',
@@ -42,6 +46,10 @@ export default {
     stepWait: 'Det tar oftast 10–30 sekunder.',
   },
   en: {
+    nsForm: 'Fill in the form part by part, sign it and hand it in.',
+    formGuide: 'The form, part by part',
+    pageOf: (i, n) => `Page ${i} of ${n}`, pickImages: 'Choose photos',
+    explainTitle: 'What the letter says', explainNote: 'Sentences the app recognises in your letter, explained in plain language.', whyTitle: 'Why this decision?', kReason: 'Reason', kConsequence: 'What happens', kDuty: 'Your duty', kAction: 'Do this', kRight: 'Your right', kInfo: 'Good to know', inLetter: 'What the letter says', youCan: 'What you can do', grantedAmount: 'Amount granted', deduction: (n) => `Deduction: ${n} days of the riksnorm`,
     navLetters: 'My letters',
     obChoose: 'Choose your language', obNext: 'Next', obSkip: 'Skip', obStart: 'Start', obBack: 'Back',
     ob1Title: 'Take a photo of the letter', ob1Text: 'Put the letter on a table and take a photo. If it has more pages, you can add them.',
@@ -82,6 +90,10 @@ export default {
     stepWait: 'It usually takes 10–30 seconds.',
   },
   ar: {
+    nsForm: 'املأ الاستمارة جزءاً جزءاً، ووقّعها، ثم سلّمها.',
+    formGuide: 'الاستمارة جزءاً جزءاً',
+    pageOf: (i, n) => `الصفحة ${i} من ${n}`, pickImages: 'اختر صوراً',
+    explainTitle: 'ماذا تقول الرسالة', explainNote: 'جمل تعرّف عليها التطبيق في رسالتك، مشروحة بلغة بسيطة.', whyTitle: 'لماذا هذا القرار؟', kReason: 'السبب', kConsequence: 'النتيجة', kDuty: 'واجبك', kAction: 'افعل هذا', kRight: 'حقك', kInfo: 'من المفيد أن تعرف', inLetter: 'هكذا كُتب في الرسالة', youCan: 'ما يمكنك فعله', grantedAmount: 'المبلغ الموافق عليه', deduction: (n) => `خصم: ${n} أيام من riksnorm`,
     navLetters: 'رسائلي',
     obChoose: 'اختر لغتك', obNext: 'التالي', obSkip: 'تخطٍّ', obStart: 'ابدأ', obBack: 'رجوع',
     ob1Title: 'صوّر الرسالة', ob1Text: 'ضع الرسالة على طاولة والتقط صورة. إذا كانت الرسالة من عدة صفحات يمكنك إضافتها.',
@@ -122,6 +134,10 @@ export default {
     stepWait: 'غالباً يستغرق ذلك من 10 إلى 30 ثانية.',
   },
   fa: {
+    nsForm: 'فرم را بخش به بخش پر کنید، امضا کنید و تحویل دهید.',
+    formGuide: 'فرم، بخش به بخش',
+    pageOf: (i, n) => `صفحهٔ ${i} از ${n}`, pickImages: 'انتخاب عکس‌ها',
+    explainTitle: 'نامه چه می‌گوید', explainNote: 'جمله‌هایی که برنامه در نامهٔ شما شناخته، به زبان ساده توضیح داده شده‌اند.', whyTitle: 'چرا این تصمیم گرفته شد؟', kReason: 'دلیل', kConsequence: 'پیامد', kDuty: 'وظیفهٔ شما', kAction: 'این کار را بکنید', kRight: 'حق شما', kInfo: 'خوب است بدانید', inLetter: 'در نامه این‌طور نوشته شده', youCan: 'کاری که می‌توانید بکنید', grantedAmount: 'مبلغ تأییدشده', deduction: (n) => `کسر: ${n} روز از riksnorm`,
     navLetters: 'نامه‌های من',
     obChoose: 'زبان خود را انتخاب کنید', obNext: 'بعدی', obSkip: 'رد شدن', obStart: 'شروع', obBack: 'بازگشت',
     ob1Title: 'از نامه عکس بگیرید', ob1Text: 'نامه را روی میز بگذارید و عکس بگیرید. اگر نامه چند صفحه دارد، می‌توانید آن‌ها را اضافه کنید.',
@@ -162,6 +178,10 @@ export default {
     stepWait: 'معمولاً ۱۰ تا ۳۰ ثانیه طول می‌کشد.',
   },
   ru: {
+    nsForm: 'Заполните бланк по частям, подпишите и сдайте.',
+    formGuide: 'Бланк по частям',
+    pageOf: (i, n) => `Страница ${i} из ${n}`, pickImages: 'Выбрать фото',
+    explainTitle: 'Что говорится в письме', explainNote: 'Фразы, которые приложение узнало в вашем письме, простым языком.', whyTitle: 'Почему такое решение?', kReason: 'Причина', kConsequence: 'Последствие', kDuty: 'Ваша обязанность', kAction: 'Сделайте так', kRight: 'Ваше право', kInfo: 'Полезно знать', inLetter: 'Как написано в письме', youCan: 'Что можно сделать', grantedAmount: 'Назначенная сумма', deduction: (n) => `Вычет: ${n} дн. из riksnorm`,
     navLetters: 'Мои письма',
     obChoose: 'Выберите язык', obNext: 'Далее', obSkip: 'Пропустить', obStart: 'Начать', obBack: 'Назад',
     ob1Title: 'Сфотографируйте письмо', ob1Text: 'Положите письмо на стол и сделайте фото. Если в письме несколько страниц, их можно добавить.',
@@ -202,6 +222,10 @@ export default {
     stepWait: 'Обычно это занимает 10–30 секунд.',
   },
   uk: {
+    nsForm: 'Заповніть бланк по частинах, підпишіть і здайте.',
+    formGuide: 'Бланк по частинах',
+    pageOf: (i, n) => `Сторінка ${i} з ${n}`, pickImages: 'Вибрати фото',
+    explainTitle: 'Що каже лист', explainNote: 'Фрази, які застосунок упізнав у вашому листі, простою мовою.', whyTitle: 'Чому таке рішення?', kReason: 'Причина', kConsequence: 'Наслідок', kDuty: 'Ваш обов’язок', kAction: 'Зробіть так', kRight: 'Ваше право', kInfo: 'Корисно знати', inLetter: 'Як написано в листі', youCan: 'Що можна зробити', grantedAmount: 'Призначена сума', deduction: (n) => `Відрахування: ${n} дн. з riksnorm`,
     navLetters: 'Мої листи',
     obChoose: 'Виберіть мову', obNext: 'Далі', obSkip: 'Пропустити', obStart: 'Почати', obBack: 'Назад',
     ob1Title: 'Сфотографуйте лист', ob1Text: 'Покладіть лист на стіл і зробіть фото. Якщо в листі кілька сторінок, їх можна додати.',

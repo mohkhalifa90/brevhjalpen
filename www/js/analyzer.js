@@ -1,5 +1,6 @@
 // Brevhjälpen – on-device letter analysis.
 // Pure functions, no network, no storage. Runs in the browser and in Node (tests).
+import { explainPhrases } from './phrases.js';
 import { SENDERS, LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY } from './content.js';
 
 const MONTHS = {
@@ -11,7 +12,8 @@ const NUMWORDS = { en: 1, ett: 1, två: 2, tre: 3, fyra: 4, fem: 5, sex: 6, sju:
 
 const DEADLINE_RE = /(senast|f[öo]rfallo(dag|datum)|sista (dag|betalningsdag|svarsdag)|betala(s)? (senast|f[öo]re|innan)|svara (senast|f[öo]re|innan)|f[öo]re den|innan den|ska vara (oss|kronofogden)? ?tillhanda|tillhanda senast|att betala|att svara|svarsdatum|bestrid)/i;
 const MEETING_RE = /(kallelse|din tid|bokad tid|tid:|datum och tid|klockan|\bkl\b|m[öo]te|bes[öo]k|v[äa]lkommen|intervju|unders[öo]kning)/i;
-const LETTERDATE_RE = /(datum|beslutsdatum|utskriftsdatum|brevdatum|daterad|utf[äa]rdat|skickat)\s*:?\s*$/i;
+// "Datum: …" is the letter's date, but not "Utbetalningsdatum" or "Startdatum" (a letter right before "datum").
+const LETTERDATE_RE = /(?:^|[^a-zåäö])(datum|beslutsdatum|utskriftsdatum|brevdatum|daterad|utf[äa]rdat|skickat|beslut)\s*:?\s*$/i;
 
 const pad = (n) => String(n).padStart(2, '0');
 export const toISO = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -72,6 +74,8 @@ function classifyDate(text, d) {
   const sameLineBefore = text.slice(lineStart, d.index);
   const after = text.slice(d.index + d.raw.length, d.index + d.raw.length + 30);
   if (/^\s*,?\s*(kl(ockan|\.)?|klockan)\s*\d{1,2}[.:]\d{2}/i.test(after)) return 'meeting';
+  // Labelled fields: "Datum: 2027-01-12" followed by "Tid: 10:00" on the next line.
+  if (/^\s*\n?\s*tid\s*:?\s*\d{1,2}[.:]\d{2}/i.test(after)) return 'meeting';
   if (LETTERDATE_RE.test(sameLineBefore)) return 'letter';
   if (DEADLINE_RE.test(sameLineBefore) || DEADLINE_RE.test(before.slice(-40))) return 'deadline';
   if (MEETING_RE.test(sameLineBefore)) return 'meeting';
@@ -266,7 +270,7 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
   let meeting = null;
   if (meetingDate && (type.actions.includes('attend') || type.meetingOptional)) {
     const near = text.slice(meetingDate.index, meetingDate.index + 80);
-    const t = near.match(/\bkl(?:ockan|\.)?\s*(\d{1,2})[.:](\d{2})/i) || text.match(/\bkl(?:ockan|\.)?\s*(\d{1,2})[.:](\d{2})/i);
+    const t = near.match(/\b(?:kl(?:ockan|\.)?|tid\s*:)\s*(\d{1,2})[.:](\d{2})/i) || text.match(/\bkl(?:ockan|\.)?\s*(\d{1,2})[.:](\d{2})/i);
     // "Plats: …", or a street address right after the time: "kl. 10.00, Socialtjänstens hus, Sigurdsgatan 21 E."
     const place = grab(text, /(?:plats|adress|lokal|bes[öo]ksadress|var)\s*:\s*([^\n]{3,80})/i)
       || grab(near, /\bkl(?:ockan|\.)?\s*\d{1,2}[.:]\d{2}\s*,\s*([^\n]*?[a-zåäö]+(?:gatan|vägen|gränd|torget|plan) \d+(?: ?[A-Z]\b)?)/i);
@@ -298,17 +302,23 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
   if (type.id === 'kommun_bistand') {
     // Letters wrap lines anywhere, so phrases are matched across line breaks.
     const flat = text.replace(/\s+/g, ' ');
-    const granted = /beslutat att (du|ni) f[åa]r ekonomiskt bist[åa]nd|beviljas ekonomiskt bist[åa]nd|beviljat ekonomiskt bist[åa]nd/i.test(flat);
-    const refused = /beslutat att (du|ni) inte f[åa]r ekonomiskt bist[åa]nd|avslag p[åa] (din|er) ans[öo]kan|\bavsl[åa]s\b/i.test(flat);
+    const granted = /beslutat att (du|ni) f[åa]r ekonomiskt bist[åa]nd|beviljas ekonomiskt bist[åa]nd|beviljat ekonomiskt bist[åa]nd|att bevilja (f[öo]rs[öo]rjningsst[öo]d|ekonomiskt bist[åa]nd)/i.test(flat);
+    const sanction = flat.match(/avsl[åa] del av riksnorm(?:en)? motsvarande (\d{1,2}) dagar/i);
+    const refused = !!sanction || /beslutat att (du|ni) inte f[åa]r ekonomiskt bist[åa]nd|avslag p[åa] (din|er) ans[öo]kan|\bavsl[åa]s\b|att avsl[åa] (f[öo]rs[öo]rjningsst[öo]d|ekonomiskt bist[åa]nd)/i.test(flat);
+    const num = (v) => Number(String(v).replace(/[ .]/g, ''));
+    const gAmt = flat.match(/att bevilja f[öo]rs[öo]rjningsst[öo]d om (\d{1,3}(?:[ .]\d{3})*|\d+) ?kr/i);
+    const rAmt = flat.match(/att avsl[åa] f[öo]rs[öo]rjningsst[öo]d om (\d{1,3}(?:[ .]\d{3})*|\d+) ?kr/i);
     const m = flat.match(/inte f[åa]r ekonomiskt bist[åa]nd (?:till|f[öo]r) (?:kostnad(?:er)? f[öo]r )?([^.]{2,60}?) med (\d{1,3}(?:[ .]\d{3})*|\d+) ?(?:kr\b|kronor)/i);
-    const payout = grab(flat, /utbetalning(?:en)?.{0,40}?(\d{4}-\d{2}-\d{2})/i);
+    const payout = grab(flat, /utbetalning(?:en|sdatum)?.{0,40}?(\d{4}-\d{2}-\d{2})/i);
     if (granted || refused) {
       bistand = {
         outcome: granted && refused ? 'partly' : refused ? 'refused' : 'granted',
         refusedFor: m ? m[1].trim() : null,
-        refusedAmount: m ? Number(m[2].replace(/[ .]/g, '')) : null,
+        refusedAmount: m ? num(m[2]) : rAmt ? num(rAmt[1]) : null,
         payout: payout || null,
       };
+      if (gAmt) bistand.grantedAmount = num(gAmt[1]);
+      if (sanction) bistand.deductionDays = +sanction[1];
     }
   }
   // An interpreter booked for a visit: "Tolk på arabiska är bokat"
@@ -337,6 +347,7 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     bistand,
     interpreter,
     documents: findDocuments(masked),
+    explained: explainPhrases(masked),
     keyPoints: keyPoints(maskPersonnummer(text)),
   };
 }

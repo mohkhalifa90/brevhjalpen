@@ -344,3 +344,30 @@ html.hc .hero::after{display:none}
 html.s1 .brand .tag,html.s2 .brand .tag{display:none}
 @media (max-width:430px){.brand .tag{display:none}}
 bdi{white-space:nowrap}
+
+/* ---------- what the letter says ---------- */
+.exsub{font-size:1rem;margin:4px 0 8px;color:var(--ink)}
+.exlist{list-style:none;margin:0 0 6px;padding:0;display:flex;flex-direction:column;gap:10px}
+.ex{border-radius:14px;padding:12px 14px;background:var(--bg);border-inline-start:5px solid var(--line)}
+.ex-reason{border-color:var(--brand);background:var(--brand-soft)}
+.ex-consequence{border-color:var(--high);background:var(--high-soft)}
+.ex-duty,.ex-action{border-color:var(--sun);background:var(--med-soft)}
+.ex-right{border-color:var(--low);background:var(--low-soft)}
+.exkind{display:inline-block;font-size:.72rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);margin-bottom:4px}
+.ex-reason .exkind{color:var(--brand)}
+.ex-consequence .exkind{color:var(--high)}
+.ex-right .exkind{color:var(--low)}
+.extext{margin:0;font-weight:600;line-height:1.45}
+.exact{margin:8px 0 0;font-size:.95rem}
+.exq{margin-top:8px}
+.exq summary{cursor:pointer;font-size:.85rem;color:var(--brand-2);font-weight:600}
+.exq blockquote{margin:6px 0 0;padding:8px 10px;border-radius:10px;background:var(--surface);font-size:.88rem;color:var(--muted);border:1px dashed var(--line)}
+
+.pageof{margin:0;font-weight:700;color:var(--brand)}
+.addmenu{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.addmenu[hidden]{display:none}
+
+.formguide{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:2px}
+.formguide li{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-top:1px solid var(--line)}
+.formguide li:first-child{border-top:0;padding-top:0}
+.formguide b{color:var(--brand)}

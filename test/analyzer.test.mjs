@@ -236,3 +236,44 @@ test('The reader can choose the letter type when the app is unsure', () => {
   assert.equal(r.confidence, 1);
   assert.equal(analyze(text, { today: new Date('2026-12-14T12:00:00') }).chosen, false);
 });
+
+// Real templates from Eskilstuna kommun (Ekonomiskt bistånd), filled with fictional data.
+test('Eskilstuna: meeting letter with labelled date, time and place', () => {
+  const r = analyze(fx('esk_kallelse.txt'), { today: new Date('2026-12-15T12:00:00') });
+  assert.equal(r.type.id, 'kommun_besok');
+  assert.equal(r.meeting.iso, '2027-01-12');
+  assert.equal(r.meeting.time, '10:00');
+  assert.equal(r.meeting.place, 'Västermarksgatan 34');
+  assert.equal(r.deadline.iso, '2027-01-08'); // documents
+  assert.deepEqual(r.explained.map((e) => e.id), ['utebliven', 'komplettering', 'checkin', 'tolk']);
+});
+
+test('Eskilstuna: refusal for a student explains why and what to do', () => {
+  const r = analyze(fx('esk_beslut_studerande.txt'), { today: new Date('2026-12-15T12:00:00') });
+  assert.equal(r.type.id, 'kommun_bistand');
+  assert.equal(r.bistand.outcome, 'refused');
+  assert.equal(r.bistand.refusedAmount, 9450);
+  assert.equal(r.sender.id, 'kommun'); // not Arbetsförmedlingen, which the letter only mentions
+  const ids = r.explained.map((e) => e.id);
+  assert.equal(r.explained[0].kind, 'reason');
+  for (const id of ['studerande', 'bidragsbrott', 'forandringar', 'overklaga', 'barnperspektiv']) assert.ok(ids.includes(id), id);
+  assert.match(r.explained.find((e) => e.id === 'studerande').quote, /vuxenstuderande/);
+  assert.ok(!ids.includes('arbetsmarknad'));
+  assert.equal(r.letterDate, '2026-12-15');
+});
+
+test('Eskilstuna: granted with a deduction for a missed activity', () => {
+  const r = analyze(fx('esk_beslut_sanktion.txt'), { today: new Date('2026-12-15T12:00:00') });
+  assert.equal(r.type.id, 'kommun_bistand');
+  assert.deepEqual({ ...r.bistand }, { outcome: 'partly', refusedFor: null, refusedAmount: null, payout: '2026-12-23', grantedAmount: 7200, deductionDays: 5 });
+  assert.equal(r.letterDate, '2026-12-15'); // not the payment date
+  assert.deepEqual(r.explained.slice(0, 2).map((e) => e.id), ['avbojt', 'riksnormdagar']);
+});
+
+test('Every explained phrase has text in all six languages', async () => {
+  const { PHRASES } = await import('../www/js/phrases.js');
+  for (const p of PHRASES) for (const l of ['sv', 'en', 'ar', 'fa', 'ru', 'uk']) {
+    assert.ok(p[l], `${p.id} ${l}`);
+    if (p.act) assert.ok(p.act[l], `${p.id} act ${l}`);
+  }
+});

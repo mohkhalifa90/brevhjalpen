@@ -3,8 +3,9 @@ import { T, LOCALES, LANGS, RTL, IN_REVIEW } from './i18n.js';
 import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
+import { phraseById } from './phrases.js';
 
-const VERSION = '0.4.0';
+const VERSION = '0.5.0';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -216,21 +217,28 @@ function home() {
 let pickMode = 'new';
 function openPicker(kind, mode = 'new') { pickMode = mode; $(kind === 'cam' ? '#camInput' : '#fileInput').click(); }
 for (const id of ['#camInput', '#fileInput']) {
-  $(id).addEventListener('change', (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) scan(f, pickMode); });
+  // Several photos can be chosen at once: they are read one after the other as pages of the same letter.
+  $(id).addEventListener('change', (e) => {
+    const files = [...(e.target.files || [])]; e.target.value = '';
+    if (files.length) scan(files[0], pickMode, { queue: files.slice(1) });
+  });
 }
 
 // ---------- scanning ----------
-async function scan(file, mode = 'new', { skipCheck = false, canvas: given = null } = {}) {
+async function scan(file, mode = 'new', { skipCheck = false, canvas: given = null, queue = [] } = {}) {
   const job = { cancelled: false }; busy = job;
   const append = mode === 'append' && current?.text;
+  const pageNo = append ? (current.pages || 1) + 1 : 1;
+  const total = pageNo + queue.length;
   view(`<section class="card proc" aria-live="polite">
+    ${total > 1 ? `<p class="pageof">${esc(t('pageOf', pageNo, total))}</p>` : ''}
     <div id="prev"></div>
     <ol class="steps"><li id="s1" class="on"><span class="dot"></span>${t('stepPrep')}</li><li id="s2"><span class="dot"></span>${t('stepRead')}</li><li id="s3"><span class="dot"></span>${t('stepUnderstand')}</li></ol>
     <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="${esc(t('stepRead'))}"><i></i></div>
     <p class="muted small" id="pmsg" style="margin:0">${t('stepWait')}</p>
     <button class="btn ghost sm" id="cancel" type="button">${t('cancel')}</button>
   </section>`, 'home');
-  $('#cancel').onclick = () => { job.cancelled = true; if (append) renderResult(); else { location.hash = '#/'; home(); } };
+  $('#cancel').onclick = () => { job.cancelled = true; if (append && current?.result) renderResult(); else { location.hash = '#/'; home(); } };
   const setStep = (n) => ['s1', 's2', 's3'].forEach((id, i) => { const el = $('#' + id); if (!el) return; el.className = i < n ? 'done' : i === n ? 'on' : ''; });
   const setBar = (p) => { const b = $('.bar'); if (b) { b.firstElementChild.style.width = p + '%'; b.setAttribute('aria-valuenow', String(Math.round(p))); } };
   try {
@@ -239,7 +247,7 @@ async function scan(file, mode = 'new', { skipCheck = false, canvas: given = nul
     if (job.cancelled) return;
     // Say it before spending 30 seconds on a photo that will not read well.
     const problem = skipCheck ? null : qualityProblem(canvas.quality);
-    if (problem) { busy = null; return qualityWarning(problem, canvas, file, mode); }
+    if (problem) { busy = null; return qualityWarning(problem, canvas, file, mode, queue); }
     const prev = $('#prev'); if (prev) { const thumb = canvas.cloneNode(); thumb.getContext('2d').drawImage(canvas, 0, 0); prev.appendChild(thumb); thumb.setAttribute('aria-hidden', 'true'); }
     setStep(1); setBar(8);
     const firstTimer = setTimeout(() => { const m = $('#pmsg'); if (m) m.textContent = t('firstLoad'); }, 2500);
@@ -253,11 +261,15 @@ async function scan(file, mode = 'new', { skipCheck = false, canvas: given = nul
     setStep(2); setBar(100);
     if (text.replace(/\s/g, '').length < 20) throw new Error('empty');
     await new Promise((r) => setTimeout(r, 300));
-    if (append) {
-      const pages = (current.pages || 1) + 1;
-      showResult(`${current.text}\n\n${text}`, { pages, typeId: current.typeId });
-      toast(t('pageAdded'));
-    } else showResult(text, { pages: 1 });
+    const all = append ? `${current.text}\n\n${text}` : text;
+    if (queue.length) {
+      // More pages to read: keep the text so far and go on with the next photo.
+      current = { result: null, text: all, savedId: null, pages: pageNo, sample: false, typeId: append ? current.typeId : null };
+      busy = null;
+      return scan(queue[0], 'append', { queue: queue.slice(1) });
+    }
+    showResult(all, { pages: pageNo, typeId: append ? current.typeId : null });
+    if (pageNo > 1) toast(t('pageAdded'));
   } catch (err) {
     if (job.cancelled) return;
     console.error(err);
@@ -266,7 +278,7 @@ async function scan(file, mode = 'new', { skipCheck = false, canvas: given = nul
   } finally { if (busy === job) busy = null; }
 }
 
-function qualityWarning(problem, canvas, file, mode) {
+function qualityWarning(problem, canvas, file, mode, queue = []) {
   view(`<section class="card proc" role="alert">
     <div id="prev"></div>
     <h2 style="margin:0">${problem === 'dark' ? t('qDark') : t('qBlur')}</h2>
@@ -276,7 +288,7 @@ function qualityWarning(problem, canvas, file, mode) {
   </section>`, 'home');
   const thumb = canvas.cloneNode(); thumb.getContext('2d').drawImage(canvas, 0, 0); thumb.setAttribute('aria-hidden', 'true'); $('#prev').appendChild(thumb);
   $('#qRetake').onclick = () => openPicker('cam', mode);
-  $('#qGo').onclick = () => scan(file, mode, { skipCheck: true, canvas });
+  $('#qGo').onclick = () => scan(file, mode, { skipCheck: true, canvas, queue });
   $('#qRetake').focus();
 }
 
@@ -350,6 +362,7 @@ function phoneFor(r) {
 // One sentence for the most important thing to do, built from the letter type and the dates found.
 function nextStepText(r, tt, key) {
   if (r.type === UNKNOWN_TYPE) return t('nsUnknown');
+  if (r.type.sections) return t('nsForm');
   const a = r.type.actions;
   const d = key ? fmtShort(key.iso) : null;
   if (a[0] === 'pay' || (a.includes('pay') && a[0] !== 'reply' && r.amount && r.deadline)) return r.amount ? t('nsPay', fmtMoney(r.amount.value), d) : tt.todo[0];
@@ -417,6 +430,9 @@ function renderResult() {
   if (r.bistand) {
     const res = { granted: t('resGranted'), partly: t('resPartly'), refused: t('resRefused') }[r.bistand.outcome];
     rows.push(`<div class="r"><span class="k">${t('result')}</span><span class="v">${esc(res)}</span></div>`);
+    if (r.bistand.grantedAmount) rows.push(`<div class="r"><span class="k">${t('grantedAmount')}</span><span class="v num">${esc(fmtMoney(r.bistand.grantedAmount))}</span></div>`);
+    if (r.bistand.deductionDays) rows.push(`<div class="r"><span class="k">${t('notGranted')}</span><span class="v">${esc(t('deduction', r.bistand.deductionDays))}</span></div>`);
+    if (r.bistand.refusedAmount && !r.bistand.refusedFor) rows.push(`<div class="r"><span class="k">${t('notGranted')}</span><span class="v num">${esc(fmtMoney(r.bistand.refusedAmount))}</span></div>`);
     if (r.bistand.refusedFor) rows.push(`<div class="r"><span class="k">${t('notGranted')}</span><span class="v"><bdi>${esc(r.bistand.refusedFor)}</bdi>${r.bistand.refusedAmount ? ` · <bdi>${esc(r.bistand.refusedAmount.toLocaleString('sv-SE'))} kr</bdi>` : ''}</span></div>`);
     if (r.bistand.payout) rows.push(`<div class="r"><span class="k">${t('payout')}</span><span class="v">${esc(fmtDate(r.bistand.payout))}</span></div>`);
   }
@@ -447,8 +463,27 @@ function renderResult() {
       <textarea class="edit" id="editT" aria-label="${t('showText')}" spellcheck="false">${esc(current.text)}</textarea>
       <div class="actions" style="margin-top:8px"><button class="btn solid sm" type="button" id="reBtn">${t('reanalyze')}</button></div>` : '';
 
+  // --- what the letter says: recognised sentences explained, the reasons for a decision first ---
+  const ex = (r.explained || []).map((e) => ({ ...e, p: phraseById(e.id) })).filter((e) => e.p);
+  const KIND = { reason: 'kReason', consequence: 'kConsequence', duty: 'kDuty', action: 'kAction', right: 'kRight', info: 'kInfo' };
+  const exItem = (e) => `<li class="ex ex-${e.kind}">
+      <span class="exkind">${t(KIND[e.kind])}</span>
+      <p class="extext" data-say>${rt(e.p[L()] || e.p.en)}</p>
+      ${e.p.act ? `<p class="exact"><b>${t('youCan')}:</b> <span data-say>${rt(e.p.act[L()] || e.p.act.en)}</span></p>` : ''}
+      ${e.quote ? `<details class="exq"><summary>${t('inLetter')}</summary><blockquote lang="sv" dir="ltr">${highlight(e.quote, r.glossary)}</blockquote></details>` : ''}
+    </li>`;
+  const reasons = ex.filter((e) => e.kind === 'reason');
+  const others = ex.filter((e) => e.kind !== 'reason');
+  const explainCard = ex.length ? `<section class="card explain" aria-labelledby="exH">
+      <h2 id="exH">${t('explainTitle')}</h2>
+      <p class="small muted" style="margin:-4px 0 12px">${t('explainNote')}</p>
+      ${reasons.length ? `<h3 class="exsub">${t('whyTitle')}</h3><ul class="exlist">${reasons.map(exItem).join('')}</ul>` : ''}
+      ${others.length ? `<ul class="exlist">${others.map(exItem).join('')}</ul>` : ''}
+    </section>` : '';
+
   const isSaved = !!current.savedId;
-  const pagesBar = current.text && !current.sample ? `<div class="pagesbar">${ic('page')}<span>${esc(t('pages', current.pages || 1))}</span><button class="btn ghost sm" type="button" id="addPage">${ic('plus')}${t('addPage')}</button></div>` : '';
+  const pagesBar = current.text && !current.sample ? `<div class="pagesbar">${ic('page')}<span>${esc(t('pages', current.pages || 1))}</span><button class="btn ghost sm" type="button" id="addPage" aria-expanded="false" aria-controls="addMenu">${ic('plus')}${t('addPage')}</button></div>
+      <div class="addmenu" id="addMenu" hidden><button class="btn solid sm" type="button" id="addCam">${ICON.camera}${t('takePhoto')}</button><button class="btn soft sm" type="button" id="addFile">${ICON.image}${t('pickImages')}</button></div>` : '';
 
   view(`<div style="display:contents">
     <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
@@ -466,6 +501,8 @@ function renderResult() {
     </div>
     <p class="small muted savenote" id="saveNote" role="status"></p>
     <div id="voiceHelp" aria-live="polite"></div>
+    ${r.type.sections ? `<section class="card"><h2>${t('formGuide')}</h2><ol class="formguide">${r.type.sections.map((x) => `<li><b lang="sv" dir="ltr">${esc(x.title)}</b><span data-say>${rt(x[L()] || x.en)}</span></li>`).join('')}</ol></section>` : ''}
+    ${explainCard}
     <section class="card"><h2>${t('whatIs')}</h2><p style="margin:0" data-say>${rt(tt.what)}</p>
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><p style="margin:0">${esc(sv.what)}</p></details>` : ''}
     </section>
@@ -518,7 +555,11 @@ function renderResult() {
       toast(t('saved'));
     } else toast(t('saved'));
   };
-  if ($('#addPage')) $('#addPage').onclick = () => openPicker('cam', 'append');
+  if ($('#addPage')) {
+    $('#addPage').onclick = (e) => { const m = $('#addMenu'); m.hidden = !m.hidden; e.currentTarget.setAttribute('aria-expanded', String(!m.hidden)); };
+    $('#addCam').onclick = () => openPicker('cam', 'append');
+    $('#addFile').onclick = () => openPicker('file', 'append');
+  }
   if ($('#reBtn')) $('#reBtn').onclick = () => { const res = analyze($('#editT').value, { typeId: current.typeId }); current = { ...current, result: res, text: res.text, savedId: null }; renderResult(); };
   if ($('#trBtn')) $('#trBtn').onclick = () => translateText(r.text);
 }
@@ -540,7 +581,7 @@ function saveCurrent() {
     meeting: r.meeting ? { iso: r.meeting.iso, time: r.meeting.time, place: r.meeting.place } : null,
     amount: r.amount ? { value: r.amount.value } : null, ocr: r.ocr, ocrValid: r.ocrValid, bankgiro: r.bankgiro, plusgiro: r.plusgiro, caseNumber: r.caseNumber,
     documents: r.documents || null, bistand: r.bistand || null, placement: r.placement || null, interpreter: r.interpreter || null,
-    clinic: r.clinic || null, chosen: !!r.chosen, done: false,
+    clinic: r.clinic || null, chosen: !!r.chosen, done: false, explained: r.explained || null,
   };
   saved.push(s);
   saved = saved.slice(-50);

@@ -4,8 +4,9 @@ import { analyze, toISO, daysBetween } from './analyzer.js';
 import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES, OFFICIAL } from './content.js';
 import { SAMPLES } from './samples.js';
 import { phraseById } from './phrases.js';
+import { repliesFor, buildLetter, REPLIES } from './replies.js';
 
-const VERSION = '0.5.0';
+const VERSION = '0.6.0';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -184,7 +185,7 @@ function home() {
       <p>${t('heroText')}</p>
       <div class="row">
         <button class="btn primary grow big" id="btnCam" type="button">${ICON.camera}${t('takePhoto')}</button>
-        <button class="btn light grow" id="btnFile" type="button">${ICON.image}${t('pickImage')}</button>
+        <button class="btn light grow" id="btnFile" type="button">${ICON.image}${t('pickImagesPdf')}</button>
       </div>
       <ul class="phototips" aria-label="${esc(t('tips'))}">
         <li>${ic('sun', 22)}<span>${t('tipLight')}</span></li>
@@ -226,6 +227,7 @@ for (const id of ['#camInput', '#fileInput']) {
 
 // ---------- scanning ----------
 async function scan(file, mode = 'new', { skipCheck = false, canvas: given = null, queue = [] } = {}) {
+  if (!given) { const { isPdf } = await import('./pdf.js'); if (isPdf(file)) return scanPdf(file, mode, queue); }
   const job = { cancelled: false }; busy = job;
   const append = mode === 'append' && current?.text;
   const pageNo = append ? (current.pages || 1) + 1 : 1;
@@ -275,6 +277,53 @@ async function scan(file, mode = 'new', { skipCheck = false, canvas: given = nul
     console.error(err);
     view(`<section class="card proc"><h2>${t('ocrFailed')}</h2><p class="small muted" style="margin:0">${esc(String(err && err.message || err).slice(0, 160))}</p><div class="actions"><button class="btn solid" id="again" type="button">${ICON.camera}${t('takePhoto')}</button><a class="btn ghost" href="#/">${t('back')}</a></div></section>`, 'home');
     $('#again').onclick = () => openPicker('cam', mode);
+  } finally { if (busy === job) busy = null; }
+}
+
+// A PDF (from Kivra, an e-service or a scanner): text pages are read directly, scanned pages by text recognition.
+async function scanPdf(file, mode, queue) {
+  const job = { cancelled: false }; busy = job;
+  const append = mode === 'append' && current?.text;
+  view(`<section class="card proc" aria-live="polite">
+    <p class="pageof" id="pdfPage">${esc(t('pdfOpening'))}</p>
+    <div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="${esc(t('stepRead'))}"><i></i></div>
+    <p class="muted small" id="pmsg" style="margin:0">${t('pdfNote')}</p>
+    <button class="btn ghost sm" id="cancel" type="button">${t('cancel')}</button>
+  </section>`, 'home');
+  $('#cancel').onclick = () => { job.cancelled = true; if (append && current?.result) renderResult(); else { location.hash = '#/'; home(); } };
+  const setBar = (p) => { const b = $('.bar'); if (b) { b.firstElementChild.style.width = p + '%'; b.setAttribute('aria-valuenow', String(Math.round(p))); } };
+  try {
+    const { readPdf } = await import('./pdf.js');
+    const { pages } = await readPdf(file, { onPage: (i, n) => { const el = $('#pdfPage'); if (el) el.textContent = t('pageOf', i, n); setBar((i - 1) / n * 40); } });
+    if (job.cancelled) return;
+    const texts = [];
+    for (let i = 0; i < pages.length; i++) {
+      if (job.cancelled) return;
+      const p = pages[i];
+      const el = $('#pdfPage'); if (el) el.textContent = t('pageOf', i + 1, pages.length);
+      if (p.text) { texts.push(p.text); setBar(40 + (i + 1) / pages.length * 60); continue; }
+      const { prepareImage, recognize } = await import('./ocr.js');
+      const blob = await new Promise((r) => p.canvas.toBlob(r, 'image/png'));
+      const canvas = await prepareImage(blob);
+      const { text } = await recognize(canvas, (m) => { if (m.status === 'recognizing text') setBar(40 + (i + m.progress) / pages.length * 60); });
+      texts.push(text);
+    }
+    if (job.cancelled) return;
+    const text = texts.join('\n\n');
+    if (text.replace(/\s/g, '').length < 20) throw new Error('empty');
+    const before = append ? current.pages || 1 : 0;
+    const all = append ? `${current.text}\n\n${text}` : text;
+    const pageCount = before + pages.length;
+    busy = null;
+    if (queue.length) {
+      current = { result: null, text: all, savedId: null, pages: pageCount, sample: false, typeId: append ? current.typeId : null };
+      return scan(queue[0], 'append', { queue: queue.slice(1) });
+    }
+    showResult(all, { pages: pageCount, typeId: append ? current.typeId : null });
+  } catch (err) {
+    if (job.cancelled) return;
+    console.error(err);
+    view(`<section class="card proc"><h2>${t('pdfFailed')}</h2><p class="small muted" style="margin:0">${esc(String(err && err.message || err).slice(0, 160))}</p><div class="actions"><a class="btn ghost" href="#/">${t('back')}</a></div></section>`, 'home');
   } finally { if (busy === job) busy = null; }
 }
 
@@ -374,6 +423,87 @@ function nextStepText(r, tt, key) {
 }
 
 const fold = (id, title, body, open = false, extra = '') => `<details class="card fold" id="${id}" ${open ? 'open' : ''}><summary><h2>${title}${extra}</h2>${ICON.chev}</summary>${body}</details>`;
+
+// ---------- write a reply in Swedish ----------
+const REPLY_ICON = { appeal: 'mail', clock: 'cal', cal: 'cal', help: 'help', copy: 'copy' };
+function replyCard(r) {
+  const list = repliesFor(r);
+  if (!list.length) return '';
+  return `<section class="card" aria-labelledby="rpH"><h2 id="rpH">${t('writeReply')}</h2>
+    <p class="small muted" style="margin:-4px 0 10px">${t('writeReplyNote')}</p>
+    <div class="list">${list.map((x) => `<a class="li" href="#/svar/${x.id}"><span class="ic">${ICON[REPLY_ICON[x.icon]] || ICON.mail}</span><span class="tx"><span class="t">${esc(x.label(r)[L()] || x.label(r).en)}</span><span class="s">${esc(x.desc[L()] || x.desc.en)}</span></span>${ICON.chev}</a>`).join('')}</div>
+  </section>`;
+}
+
+let replyForm = null; // kept only while the reply view is open; never stored
+function replyView(id) {
+  const r = current?.result;
+  const rep = REPLIES.find((x) => x.id === id);
+  if (!r || !rep || !rep.applies(r)) return home();
+  if (!replyForm || replyForm.id !== id || replyForm.letter !== current) {
+    replyForm = { id, letter: current, to: r.sender?.name || '', caseNo: r.caseNumber || '', wish: rep.defaultWish ? rep.defaultWish(r) : null,
+      opts: (rep.options || []).filter((o) => o.on).map((o) => o.id), attach: false, free: '', newDate: '', perMonth: '', startDate: '', name: '', pnr: '', address: '', phone: '' };
+  }
+  const f = replyForm;
+  const svDate = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+  const facts = () => ({
+    today: svDate(toISO(new Date())),
+    letterDate: svDate(r.letterDate),
+    dated: r.letterDate ? ` daterat ${svDate(r.letterDate)}` : '',
+    meeting: r.meeting ? `${svDate(r.meeting.iso)}${r.meeting.time ? ` kl. ${r.meeting.time}` : ''}` : '',
+    amount: r.amount ? fmtMoney(r.amount.value) : '',
+  });
+  const label = rep.label(r);
+  const opts = (rep.options || []).filter((o) => !o.only || o.only(r));
+  const field = (k, lbl, type = 'text', extra = '') => `<label class="rf"><span>${lbl}</span><input type="${type}" data-f="${k}" value="${esc(f[k] || '')}" ${extra}></label>`;
+  view(`<div style="display:contents">
+    <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
+    <section class="res-head"><span class="chip">${t('writeReply')}</span><h2 tabindex="-1" id="rpT">${rt(label[L()] || label.en)}</h2><p class="muted" style="margin:0">${rt(rep.desc[L()] || rep.desc.en)}</p></section>
+    <section class="card rform">
+      ${field('to', t('rTo'))}
+      ${field('caseNo', t('rCase'), 'text', 'dir="ltr"')}
+      ${rep.wishes ? `<fieldset class="rset"><legend>${t('rWish')}</legend>${rep.wishes.map((w) => `<label class="rchk"><input type="radio" name="wish" value="${w.id}" ${f.wish === w.id ? 'checked' : ''}><span>${esc(w.t[L()] || w.t.en)}</span></label>`).join('')}</fieldset>` : ''}
+      ${opts.length ? `<fieldset class="rset"><legend>${t('rReasons')}</legend>${opts.map((o) => `<label class="rchk"><input type="checkbox" data-opt="${o.id}" ${f.opts.includes(o.id) ? 'checked' : ''}><span>${esc(o.t[L()] || o.t.en)}${L() !== 'sv' ? `<small lang="sv" dir="ltr">${esc(o.sv.replace('{lang}', '…'))}</small>` : ''}</span></label>`).join('')}</fieldset>` : ''}
+      ${(rep.fields || []).includes('newDate') ? field('newDate', t('rNewDate'), 'date') : ''}
+      ${(rep.fields || []).includes('perMonth') ? field('perMonth', t('rPerMonth'), 'number', 'inputmode="numeric" min="0"') : ''}
+      ${(rep.fields || []).includes('startDate') ? field('startDate', t('rStart'), 'date') : ''}
+      ${id === 'appeal' ? `<label class="rchk"><input type="checkbox" data-f="attach" ${f.attach ? 'checked' : ''}><span>${t('rAttach')}</span></label>` : ''}
+      <label class="rf"><span>${t('rFree')}</span><textarea data-f="free" rows="3" lang="sv" dir="ltr">${esc(f.free)}</textarea></label>
+    </section>
+    <section class="card rform"><h2>${t('rYou')}</h2><p class="small muted rnote">${ICON.lock}<span>${t('rYouNote')}</span></p>
+      ${field('name', t('rName'), 'text', 'autocomplete="name" dir="ltr"')}
+      ${field('pnr', t('rPnr'), 'text', 'inputmode="numeric" autocomplete="off" dir="ltr"')}
+      ${field('address', t('rAddress'), 'text', 'autocomplete="street-address" dir="ltr"')}
+      ${field('phone', t('rPhone'), 'tel', 'autocomplete="tel" dir="ltr"')}
+    </section>
+    <section class="card"><h2>${t('rLetter')}</h2><p class="small muted" style="margin:-4px 0 8px">${t('rLetterNote')}</p>
+      <textarea class="edit letterout" id="rOut" lang="sv" dir="ltr" spellcheck="false" aria-label="${esc(t('rLetter'))}"></textarea>
+      <div class="actions"><button class="btn solid" type="button" id="rCopy">${ICON.copy}${t('rCopy')}</button><button class="btn soft" type="button" id="rShare">${ICON.share}${t('rShare')}</button></div>
+      <div class="tip">${ICON.bulb}<span>${rt(rep.tip ? (rep.tip(r)[L()] || rep.tip(r).en) : t('rKeep'))}</span></div>
+      ${rep.tip ? `<p class="small muted" style="margin:8px 0 0">${t('rKeep')}</p>` : ''}
+    </section>
+  </div>`, '');
+  const out = $('#rOut');
+  let edited = false;
+  const render = () => { if (!edited) out.value = buildLetter(rep, r, f, facts(), L()); };
+  out.addEventListener('input', () => { edited = true; });
+  main.querySelectorAll('[data-f]').forEach((el) => el.addEventListener('input', () => { f[el.dataset.f] = el.type === 'checkbox' ? el.checked : el.value; edited = false; render(); }));
+  main.querySelectorAll('[data-opt]').forEach((el) => el.addEventListener('change', () => { f.opts = [...main.querySelectorAll('[data-opt]:checked')].map((x) => x.dataset.opt); edited = false; render(); }));
+  main.querySelectorAll('input[name=wish]').forEach((el) => el.addEventListener('change', () => { f.wish = el.value; edited = false; render(); }));
+  render();
+  $('#backBtn').onclick = () => { location.hash = current.savedId ? `#/sparat/${current.savedId}` : '#/resultat'; };
+  $('#rCopy').onclick = async () => { try { await navigator.clipboard.writeText(out.value); toast(t('copied')); } catch { out.select(); } };
+  $('#rShare').onclick = async () => {
+    const text = out.value, title = label.sv;
+    try {
+      const cap = window.Capacitor?.Plugins?.Share;
+      if (cap) return await cap.share({ title, text, dialogTitle: t('rShare') });
+      if (navigator.share) return await navigator.share({ title, text });
+    } catch (e) { if (e?.name === 'AbortError' || /cancel/i.test(String(e?.message))) return; }
+    try { await navigator.clipboard.writeText(text); toast(t('shareCopied')); } catch { out.select(); }
+  };
+  $('#rpT').focus({ preventScroll: true });
+}
 
 function renderResult() {
   if (!current) return home();
@@ -483,7 +613,7 @@ function renderResult() {
 
   const isSaved = !!current.savedId;
   const pagesBar = current.text && !current.sample ? `<div class="pagesbar">${ic('page')}<span>${esc(t('pages', current.pages || 1))}</span><button class="btn ghost sm" type="button" id="addPage" aria-expanded="false" aria-controls="addMenu">${ic('plus')}${t('addPage')}</button></div>
-      <div class="addmenu" id="addMenu" hidden><button class="btn solid sm" type="button" id="addCam">${ICON.camera}${t('takePhoto')}</button><button class="btn soft sm" type="button" id="addFile">${ICON.image}${t('pickImages')}</button></div>` : '';
+      <div class="addmenu" id="addMenu" hidden><button class="btn solid sm" type="button" id="addCam">${ICON.camera}${t('takePhoto')}</button><button class="btn soft sm" type="button" id="addFile">${ICON.image}${t('pickImagesPdf')}</button></div>` : '';
 
   view(`<div style="display:contents">
     <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
@@ -513,6 +643,7 @@ function renderResult() {
       ${showSv ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inSwedish')}</summary><ol class="todo">${sv.todo.map((s) => `<li><span>${esc(s)}</span></li>`).join('')}</ol></details>` : ''}
     </section>
     ${docsCard(r.documents)}
+    ${replyCard(r)}
     ${rows.length ? fold('fFacts', t('details'), `<div class="kv">${rows.join('')}</div>`, payFacts) : ''}
     ${hasKp ? fold('fKey', t('keyPoints'), keyBody, unknown) : ''}
     ${wordsBody ? fold('fWords', t('hardWords'), wordsBody, false, ` <span class="badge">${r.glossary.length}</span>`) : ''}
@@ -973,19 +1104,36 @@ function route() {
   else if (h === '#/brevkoden') genView();
   else if (h.startsWith('#/kod/')) { const [k, id] = h.slice(6).split('/').map(decodeURIComponent); kodView(k, id); }
   else if (h === '#/resultat') renderResult();
+  else if (h.startsWith('#/svar/')) replyView(decodeURIComponent(h.slice(7)));
   else if (h.startsWith('#/sparat/')) {
     const s = saved.find((x) => x.id === decodeURIComponent(h.slice(9)));
     if (!s) return home();
     current = { result: fromSaved(s), text: null, savedId: s.id, pages: 1 };
     renderResult();
   } else home();
-  if (h !== '#/resultat' && !h.startsWith('#/sparat/') && !h.startsWith('#/typ/') && !h.startsWith('#/kod/')) focusMain();
+  if (h !== '#/resultat' && !h.startsWith('#/sparat/') && !h.startsWith('#/typ/') && !h.startsWith('#/kod/') && !h.startsWith('#/svar/')) focusMain();
 }
 window.addEventListener('hashchange', route);
 window.addEventListener('popstate', () => { if (location.hash === '#/resultat') renderResult(); });
 
 applyLang();
 route();
+
+// A letter shared to the app from another app (Kivra, the gallery, e-mail): read it at once.
+const sharedFile = () => window.Capacitor?.Plugins?.SharedFile;
+async function takeShared() {
+  try {
+    const f = await sharedFile()?.take();
+    if (!f || !f.data) return;
+    const bin = atob(f.data);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const file = new File([bytes], f.name || 'brev', { type: f.mime || '' });
+    if (!prefs.onboarded) { prefs.onboarded = true; savePrefs(); }
+    scan(file, 'new');
+  } catch (e) { console.warn(e); }
+}
+if (sharedFile()) { takeShared(); try { sharedFile().addListener('sharedFile', takeShared); } catch { /* web */ } }
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' && !window.Capacitor) {
   navigator.serviceWorker.register('sw.js').catch(() => {});

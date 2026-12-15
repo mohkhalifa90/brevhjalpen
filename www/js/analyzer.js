@@ -266,6 +266,11 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     }
   }
 
+  // A residence permit: the last day is the day the permit ends ("gäller till och med 2027-03-20").
+  if (!deadline && type.id === 'mig_forlangning') {
+    const end = dates.find((d) => /(g[äa]ller (till och med|t\.o\.m\.?|till)|slutar g[äa]lla|giltigt till)\s*:?\s*$/i.test(text.slice(Math.max(0, d.index - 40), d.index)));
+    if (end) deadline = { date: end.date, iso: end.iso, estimated: false };
+  }
   const meetingDate = dates.find((d) => d.kind === 'meeting' && daysBetween(today, d.date) >= -1);
   let meeting = null;
   if (meetingDate && (type.actions.includes('attend') || type.meetingOptional)) {

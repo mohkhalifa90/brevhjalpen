@@ -277,3 +277,51 @@ test('Every explained phrase has text in all six languages', async () => {
     if (p.act) assert.ok(p.act[l], `${p.id} act ${l}`);
   }
 });
+
+test('Försäkringskassan: pay back, with review in 2 months (not the 3-week appeal)', () => {
+  const r = analyze(fx('fk_aterkrav.txt'), { today: new Date('2026-12-15T12:00:00') });
+  assert.equal(r.type.id, 'fk_aterkrav');
+  assert.equal(r.deadline.iso, '2027-01-15');
+  assert.equal(r.amount.value, 4350);
+  const ids = r.explained.map((e) => e.id);
+  for (const id of ['fkomprovning', 'avbetalning', 'tillkronofogden']) assert.ok(ids.includes(id), id);
+  assert.ok(!ids.includes('overklaga'));
+});
+
+test('Migrationsverket: the permit end date is the last day to apply', () => {
+  const r = analyze(fx('mig_forl.txt'), { today: new Date('2026-12-15T12:00:00') });
+  assert.equal(r.type.id, 'mig_forlangning');
+  assert.equal(r.deadline.iso, '2027-03-20');
+  assert.deepEqual(r.explained.map((e) => e.id), ['forlangitid']);
+});
+
+test('Reply writer: an appeal in correct Swedish with facts from the letter', async () => {
+  const { repliesFor, buildLetter, REPLIES } = await import('../www/js/replies.js');
+  const r = analyze(fx('esk_beslut_studerande.txt'), { today: new Date('2026-12-15T12:00:00') });
+  const ids = repliesFor(r).map((x) => x.id);
+  assert.ok(ids.includes('appeal') && ids.includes('question'));
+  const rep = REPLIES.find((x) => x.id === 'appeal');
+  const text = buildLetter(rep, r, { opts: ['facts', 'children'], wish: 'grant', name: 'Test Testsson', caseNo: 'AB-12' },
+    { today: '15 december 2026', letterDate: '15 december 2026', dated: ' daterat 15 december 2026' }, 'ar');
+  assert.match(text, /^Till: Eskilstuna kommun/m);
+  assert.match(text, /ÖVERKLAGANDE/);
+  assert.match(text, /Jag överklagar beslutet daterat 15 december 2026\./);
+  assert.match(text, /Jag vill att beslutet ändras så att jag får det jag har ansökt om\./);
+  assert.match(text, /– Mina barns behov har inte beaktats tillräckligt\./);
+  assert.match(text, /Ärende\/diarienummer: AB-12/);
+  // Försäkringskassan: review first, not an appeal
+  const fk = analyze(fx('fk_aterkrav.txt'), { today: new Date('2026-12-15T12:00:00') });
+  const fkText = buildLetter(rep, fk, { opts: [], wish: rep.defaultWish(fk) }, { today: 'x', letterDate: '', dated: '' }, 'sv');
+  assert.match(fkText, /BEGÄRAN OM OMPRÖVNING/);
+  assert.match(fkText, /så att jag inte behöver betala tillbaka/);
+  assert.ok(repliesFor(fk).some((x) => x.id === 'payplan'));
+});
+
+test('Every reply option has text in all six languages', async () => {
+  const { REPLIES } = await import('../www/js/replies.js');
+  const fakeR = { type: { actions: ['pay', 'appeal'], sv: { title: 'Beslut' }, id: 'x' }, sender: { id: 'fk' } };
+  for (const rep of REPLIES) for (const l of ['sv', 'en', 'ar', 'fa', 'ru', 'uk']) {
+    assert.ok(rep.label(fakeR)[l] && rep.desc[l], `${rep.id} ${l}`);
+    for (const o of [...(rep.options || []), ...(rep.wishes || [])]) assert.ok(o.t[l], `${rep.id}.${o.id} ${l}`);
+  }
+});

@@ -2,6 +2,8 @@
 // fa, ru and uk wait for review by a native speaker, like the other texts in those languages.
 export default {
   sv: {
+    writeReply: 'Skriv ett svar', writeReplyNote: 'Appen skriver brevet på svenska åt dig. Du väljer på ditt språk.', rTo: 'Till', rCase: 'Ärende- eller diarienummer', rWish: 'Vad vill du?', rReasons: 'Välj det som stämmer', rFree: 'Något mer? Skriv gärna på svenska.', rAttach: 'Jag bifogar papper som visar detta', rNewDate: 'Ny sista dag som du ber om', rPerMonth: 'Belopp per månad (kr)', rStart: 'Från och med', rYou: 'Dina uppgifter', rYouNote: 'Stannar i telefonen. Inget sparas eller skickas.', rName: 'Namn', rPnr: 'Personnummer', rAddress: 'Adress', rPhone: 'Telefon', rLetter: 'Ditt brev på svenska', rLetterNote: 'Läs igenom. Du kan ändra direkt i rutan.', rCopy: 'Kopiera brevet', rShare: 'Dela brevet', rKeep: 'Spara en kopia av det du skickar, och skriv under om du skickar med post.',
+    pdfOpening: 'Öppnar PDF …', pdfNote: 'Sidor med text läses direkt. Skannade sidor läses som bilder.', pdfFailed: 'PDF-filen gick inte att läsa', pickImagesPdf: 'Välj bild eller PDF',
     nsForm: 'Fyll i blanketten del för del, skriv under och lämna in den.',
     formGuide: 'Del för del i blanketten',
     pageOf: (i, n) => `Sida ${i} av ${n}`, pickImages: 'Välj bilder',
@@ -46,6 +48,8 @@ export default {
     stepWait: 'Det tar oftast 10–30 sekunder.',
   },
   en: {
+    writeReply: 'Write a reply', writeReplyNote: 'The app writes the letter in Swedish for you. You choose in your language.', rTo: 'To', rCase: 'Case or reference number', rWish: 'What do you want?', rReasons: 'Choose what is true', rFree: 'Anything else? Write in Swedish if you can.', rAttach: 'I attach papers that show this', rNewDate: 'New last day you ask for', rPerMonth: 'Amount per month (kr)', rStart: 'Starting from', rYou: 'Your details', rYouNote: 'Stays on the phone. Nothing is saved or sent.', rName: 'Name', rPnr: 'Personal identity number', rAddress: 'Address', rPhone: 'Phone', rLetter: 'Your letter in Swedish', rLetterNote: 'Read it through. You can edit it right in the box.', rCopy: 'Copy the letter', rShare: 'Share the letter', rKeep: 'Keep a copy of what you send, and sign it if you send it by post.',
+    pdfOpening: 'Opening the PDF …', pdfNote: 'Pages with text are read directly. Scanned pages are read as pictures.', pdfFailed: 'The PDF could not be read', pickImagesPdf: 'Choose a photo or PDF',
     nsForm: 'Fill in the form part by part, sign it and hand it in.',
     formGuide: 'The form, part by part',
     pageOf: (i, n) => `Page ${i} of ${n}`, pickImages: 'Choose photos',
@@ -90,6 +94,8 @@ export default {
     stepWait: 'It usually takes 10–30 seconds.',
   },
   ar: {
+    writeReply: 'اكتب رداً', writeReplyNote: 'التطبيق يكتب لك الرسالة بالسويدية. أنت تختار بلغتك.', rTo: 'إلى', rCase: 'رقم القضية أو الملف', rWish: 'ماذا تريد؟', rReasons: 'اختر ما ينطبق عليك', rFree: 'شيء آخر؟ اكتب بالسويدية إن استطعت.', rAttach: 'أرفق أوراقاً تثبت ذلك', rNewDate: 'آخر موعد جديد تطلبه', rPerMonth: 'المبلغ في الشهر (كرونة)', rStart: 'ابتداءً من', rYou: 'بياناتك', rYouNote: 'تبقى في الهاتف. لا يُحفظ أو يُرسل شيء.', rName: 'الاسم', rPnr: 'الرقم الشخصي', rAddress: 'العنوان', rPhone: 'الهاتف', rLetter: 'رسالتك بالسويدية', rLetterNote: 'اقرأها. يمكنك التعديل مباشرة في المربع.', rCopy: 'انسخ الرسالة', rShare: 'شارك الرسالة', rKeep: 'احتفظ بنسخة مما ترسله، ووقّع عليها إذا أرسلتها بالبريد.',
+    pdfOpening: 'جارٍ فتح ملف PDF …', pdfNote: 'الصفحات التي فيها نص تُقرأ مباشرة. الصفحات الممسوحة ضوئياً تُقرأ كصور.', pdfFailed: 'تعذّرت قراءة ملف PDF', pickImagesPdf: 'اختر صورة أو PDF',
     nsForm: 'املأ الاستمارة جزءاً جزءاً، ووقّعها، ثم سلّمها.',
     formGuide: 'الاستمارة جزءاً جزءاً',
     pageOf: (i, n) => `الصفحة ${i} من ${n}`, pickImages: 'اختر صوراً',
@@ -134,6 +140,8 @@ export default {
     stepWait: 'غالباً يستغرق ذلك من 10 إلى 30 ثانية.',
   },
   fa: {
+    writeReply: 'نوشتن پاسخ', writeReplyNote: 'برنامه نامه را برایتان به سوئدی می‌نویسد. شما به زبان خودتان انتخاب می‌کنید.', rTo: 'به', rCase: 'شمارهٔ پرونده', rWish: 'چه می‌خواهید؟', rReasons: 'آنچه درست است را انتخاب کنید', rFree: 'چیز دیگری؟ اگر می‌توانید به سوئدی بنویسید.', rAttach: 'مدارکی پیوست می‌کنم که این را نشان می‌دهد', rNewDate: 'آخرین روز جدیدی که می‌خواهید', rPerMonth: 'مبلغ ماهانه (کرون)', rStart: 'از تاریخ', rYou: 'اطلاعات شما', rYouNote: 'در گوشی می‌ماند. چیزی ذخیره یا فرستاده نمی‌شود.', rName: 'نام', rPnr: 'شمارهٔ شخصی', rAddress: 'نشانی', rPhone: 'تلفن', rLetter: 'نامهٔ شما به سوئدی', rLetterNote: 'آن را بخوانید. می‌توانید مستقیم در کادر تغییر دهید.', rCopy: 'کپی نامه', rShare: 'اشتراک نامه', rKeep: 'از آنچه می‌فرستید یک نسخه نگه دارید و اگر با پست می‌فرستید امضا کنید.',
+    pdfOpening: 'در حال باز کردن PDF …', pdfNote: 'صفحه‌های متنی مستقیم خوانده می‌شوند. صفحه‌های اسکن‌شده مثل عکس خوانده می‌شوند.', pdfFailed: 'فایل PDF خوانده نشد', pickImagesPdf: 'انتخاب عکس یا PDF',
     nsForm: 'فرم را بخش به بخش پر کنید، امضا کنید و تحویل دهید.',
     formGuide: 'فرم، بخش به بخش',
     pageOf: (i, n) => `صفحهٔ ${i} از ${n}`, pickImages: 'انتخاب عکس‌ها',
@@ -178,6 +186,8 @@ export default {
     stepWait: 'معمولاً ۱۰ تا ۳۰ ثانیه طول می‌کشد.',
   },
   ru: {
+    writeReply: 'Написать ответ', writeReplyNote: 'Приложение напишет письмо по-шведски. Вы выбираете на своём языке.', rTo: 'Кому', rCase: 'Номер дела', rWish: 'Чего вы хотите?', rReasons: 'Выберите, что верно', rFree: 'Что-то ещё? Пишите по-шведски, если можете.', rAttach: 'Прилагаю документы, подтверждающие это', rNewDate: 'Новый срок, о котором просите', rPerMonth: 'Сумма в месяц (крон)', rStart: 'Начиная с', rYou: 'Ваши данные', rYouNote: 'Остаются в телефоне. Ничего не сохраняется и не отправляется.', rName: 'Имя', rPnr: 'Персональный номер', rAddress: 'Адрес', rPhone: 'Телефон', rLetter: 'Ваше письмо по-шведски', rLetterNote: 'Прочитайте. Можно править прямо в поле.', rCopy: 'Копировать письмо', rShare: 'Поделиться письмом', rKeep: 'Сохраните копию отправленного и подпишите, если отправляете почтой.',
+    pdfOpening: 'Открываю PDF …', pdfNote: 'Страницы с текстом читаются сразу. Сканы читаются как картинки.', pdfFailed: 'Не удалось прочитать PDF', pickImagesPdf: 'Выбрать фото или PDF',
     nsForm: 'Заполните бланк по частям, подпишите и сдайте.',
     formGuide: 'Бланк по частям',
     pageOf: (i, n) => `Страница ${i} из ${n}`, pickImages: 'Выбрать фото',
@@ -222,6 +232,8 @@ export default {
     stepWait: 'Обычно это занимает 10–30 секунд.',
   },
   uk: {
+    writeReply: 'Написати відповідь', writeReplyNote: 'Застосунок напише лист шведською. Ви вибираєте своєю мовою.', rTo: 'Кому', rCase: 'Номер справи', rWish: 'Чого ви хочете?', rReasons: 'Виберіть, що правда', rFree: 'Щось іще? Пишіть шведською, якщо можете.', rAttach: 'Додаю документи, що це підтверджують', rNewDate: 'Новий термін, про який просите', rPerMonth: 'Сума на місяць (крон)', rStart: 'Починаючи з', rYou: 'Ваші дані', rYouNote: 'Залишаються в телефоні. Нічого не зберігається й не надсилається.', rName: 'Ім’я', rPnr: 'Персональний номер', rAddress: 'Адреса', rPhone: 'Телефон', rLetter: 'Ваш лист шведською', rLetterNote: 'Прочитайте. Можна правити прямо в полі.', rCopy: 'Копіювати лист', rShare: 'Поділитися листом', rKeep: 'Збережіть копію надісланого й підпишіть, якщо надсилаєте поштою.',
+    pdfOpening: 'Відкриваю PDF …', pdfNote: 'Сторінки з текстом читаються одразу. Скани читаються як зображення.', pdfFailed: 'Не вдалося прочитати PDF', pickImagesPdf: 'Вибрати фото або PDF',
     nsForm: 'Заповніть бланк по частинах, підпишіть і здайте.',
     formGuide: 'Бланк по частинах',
     pageOf: (i, n) => `Сторінка ${i} з ${n}`, pickImages: 'Вибрати фото',

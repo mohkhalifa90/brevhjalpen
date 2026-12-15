@@ -310,7 +310,7 @@ export const PHRASES = [
   },
   // ---------- rights ----------
   {
-    id: 'overklaga', kind: 'right', re: /[öo]verklag[\s\S]{0,160}?(tre|3) veckor|(tre|3) veckor[^.]{0,80}[öo]verklag/i,
+    id: 'overklaga', kind: 'right', except: ['fkomprovning', 'migoverklaga'], re: /[öo]verklag[\s\S]{0,160}?(tre|3) veckor|(tre|3) veckor[^.]{0,80}[öo]verklag/i,
     sv: 'Du har rätt att överklaga om du tycker att beslutet är fel. Skriv vad du vill ändra och varför, och skicka det inom tre veckor från att du fick beslutet. Myndigheten tittar på det igen och skickar det sedan vidare till förvaltningsrätten.',
     en: 'You have the right to appeal if you think the decision is wrong. Write what you want changed and why, and send it within three weeks of receiving the decision. The authority looks at it again and then sends it on to the administrative court (förvaltningsrätten).',
     ar: 'من حقك الطعن إذا رأيت أن القرار خاطئ. اكتب ما تريد تغييره ولماذا، وأرسله خلال ثلاثة أسابيع من استلام القرار. الجهة تراجع القرار مرة أخرى ثم ترسله إلى المحكمة الإدارية (förvaltningsrätten).',
@@ -320,7 +320,7 @@ export const PHRASES = [
   },
   // ---------- preschool ----------
   {
-    id: 'badavh', kind: 'duty', re: /b[åa]da v[åa]rdnadshavar(e|na) (m[åa]ste|ska) svara/i,
+    id: 'badavh', kind: 'duty', re: /b[åa]da v[åa]rdnadshavar(e|na) (m[åa]ste|ska) svara|v[åa]rdnadshavare (m[åa]ste|ska) b[åa]da svara/i,
     sv: 'Båda vårdnadshavarna måste svara. Svarar bara en av er avslutas ansökan och ni måste söka på nytt.',
     en: 'Both guardians must answer. If only one of you answers, the application is closed and you have to apply again.',
     ar: 'يجب أن يرد وليّا الأمر الاثنان. إذا ردّ واحد فقط يُغلق الطلب ويجب أن تقدّموا من جديد.',
@@ -347,6 +347,69 @@ export const PHRASES = [
     uk: 'Якщо не відповісти вчасно або відмовитися, заяву на місце закриють.',
   },
   // ---------- common in many letters ----------
+  {
+    id: 'fkomprovning', kind: 'right', when: /f[öo]rs[äa]kringskassan/i, re: /ompr[öo]vning/i,
+    sv: 'Du kan begära omprövning om du tycker att beslutet är fel. Det ska vara skriftligt och ha kommit in inom 2 månader från att du fick beslutet. Först omprövning, sedan kan du överklaga omprövningsbeslutet.',
+    en: 'You can request a review (omprövning) if you think the decision is wrong. It must be in writing and arrive within 2 months of receiving the decision. First the review; then you can appeal the review decision.',
+    ar: 'يمكنك طلب إعادة النظر (omprövning) إذا رأيت أن القرار خاطئ. يجب أن يكون الطلب مكتوباً ويصل خلال شهرين من استلام القرار. أولاً إعادة النظر، ثم يمكنك الطعن في قرارها.',
+    fa: 'اگر فکر می‌کنید تصمیم اشتباه است، می‌توانید درخواست بازبینی (omprövning) کنید. باید کتبی باشد و ظرف ۲ ماه از دریافت تصمیم برسد. اول بازبینی، بعد می‌توانید به تصمیم بازبینی اعتراض کنید.',
+    ru: 'Если решение кажется неправильным, можно попросить пересмотр (omprövning). Просьба должна быть письменной и прийти в течение 2 месяцев после получения решения. Сначала пересмотр, потом можно обжаловать его решение.',
+    uk: 'Якщо рішення здається неправильним, можна попросити перегляд (omprövning). Прохання має бути письмовим і надійти протягом 2 місяців після отримання рішення. Спершу перегляд, потім можна оскаржити його рішення.',
+  },
+  {
+    id: 'avbetalning', kind: 'right', re: /avbetalningsplan|dela upp betalningen|delbetala/i,
+    sv: 'Kan du inte betala allt på en gång kan du be om en avbetalningsplan. Be om den före sista betalningsdagen. Ränta kan tillkomma.',
+    en: 'If you cannot pay everything at once, you can ask for a payment plan. Ask before the last payment day. Interest may be added.',
+    ar: 'إذا لم تستطع دفع المبلغ كله مرة واحدة، يمكنك طلب خطة تقسيط. اطلبها قبل آخر يوم للدفع. قد تُضاف فائدة.',
+    fa: 'اگر نمی‌توانید همه را یک‌جا بپردازید، می‌توانید درخواست قسط‌بندی کنید. قبل از آخرین روز پرداخت درخواست دهید. ممکن است بهره اضافه شود.',
+    ru: 'Если не можете заплатить всё сразу, можно попросить рассрочку. Просите до последнего дня оплаты. Могут добавиться проценты.',
+    uk: 'Якщо не можете сплатити все одразу, можна попросити розстрочку. Просіть до останнього дня оплати. Можуть додатися відсотки.',
+  },
+  {
+    id: 'eftergift', kind: 'right', re: /eftergift|s[äa]rskilda sk[äa]l[^.]{0,80}(inte )?(beh[öo]ver|ska) betala tillbaka/i,
+    sv: 'Om det finns särskilda skäl, till exempel att du har mycket svag ekonomi, kan du be att slippa betala tillbaka hela eller en del av beloppet (eftergift).',
+    en: 'If there are special reasons, for example very weak finances, you can ask not to have to pay back all or part of the amount (eftergift).',
+    ar: 'إذا كانت هناك أسباب خاصة، مثل وضع مالي ضعيف جداً، يمكنك طلب الإعفاء من إرجاع المبلغ كله أو جزء منه (eftergift).',
+    fa: 'اگر دلایل خاصی وجود دارد، مثلاً وضع مالی بسیار ضعیف، می‌توانید درخواست کنید که تمام یا بخشی از مبلغ را برنگردانید (eftergift).',
+    ru: 'При особых причинах, например очень плохом финансовом положении, можно попросить освободить от возврата всей суммы или её части (eftergift).',
+    uk: 'За особливих причин, наприклад дуже скрутного фінансового становища, можна попросити звільнити від повернення всієї суми чи її частини (eftergift).',
+  },
+  {
+    id: 'sanktionsavgift', kind: 'consequence', re: /sanktionsavgift/i,
+    sv: 'Utöver det du ska betala tillbaka kan du få betala en extra avgift (sanktionsavgift), till exempel för att en ändring inte anmäldes i tid.',
+    en: 'On top of what you pay back, you may have to pay an extra fee (sanktionsavgift), for example because a change was not reported in time.',
+    ar: 'بالإضافة إلى ما يجب إرجاعه، قد تدفع رسماً إضافياً (sanktionsavgift)، مثلاً لأن تغييراً لم يُبلَّغ عنه في الوقت المناسب.',
+    fa: 'علاوه بر بازپرداخت، ممکن است جریمهٔ اضافه (sanktionsavgift) بپردازید، مثلاً چون تغییری به‌موقع اطلاع داده نشده.',
+    ru: 'Помимо возврата может взиматься дополнительный сбор (sanktionsavgift), например если изменение не сообщили вовремя.',
+    uk: 'Окрім повернення, може стягуватися додатковий збір (sanktionsavgift), наприклад якщо про зміну не повідомили вчасно.',
+  },
+  {
+    id: 'tillkronofogden', kind: 'consequence', re: /(l[äa]mna[rs]?|skicka[rs]?|[öo]verl[äa]mna[rs]?)( [a-zåäö]+){0,3} till kronofogden/i,
+    sv: 'Betalar du inte i tid kan skulden lämnas till Kronofogden. Då kan det bli dyrare och du kan få en betalningsanmärkning.',
+    en: 'If you do not pay in time, the debt can be handed to Kronofogden. It can then cost more and you may get a payment remark.',
+    ar: 'إذا لم تدفع في الوقت المحدد، قد يُحوَّل الدين إلى Kronofogden. عندها قد تزيد التكلفة وقد تحصل على ملاحظة دفع.',
+    fa: 'اگر به‌موقع نپردازید، بدهی ممکن است به Kronofogden برود. آن وقت گران‌تر می‌شود و ممکن است سابقهٔ بدحسابی بگیرید.',
+    ru: 'Если не заплатить вовремя, долг могут передать в Kronofogden. Тогда выйдет дороже, и может появиться отметка о неплатеже.',
+    uk: 'Якщо не сплатити вчасно, борг можуть передати до Kronofogden. Тоді вийде дорожче, і може з’явитися позначка про неплатіж.',
+  },
+  {
+    id: 'forlangitid', kind: 'action', when: /migrationsverket/i, re: /(innan|f[öo]re)[^.]{0,40}(tillst[åa]nd|uppeh[åa]llstillst[åa]nd)[^.]{0,20}(slutar g[äa]lla|g[åa]r ut)|ans[öo]ka om f[öo]rl[äa]ng/i,
+    sv: 'Ansök om förlängning innan ditt tillstånd slutar gälla, tidigast två månader innan. Då får du stanna och oftast fortsätta arbeta medan du väntar.',
+    en: 'Apply for an extension before your permit ends, at the earliest two months before. Then you may stay, and usually keep working, while you wait.',
+    ar: 'قدّم طلب التمديد قبل انتهاء تصريحك، وليس قبل شهرين من انتهائه. عندها يحق لك البقاء، وغالباً مواصلة العمل، أثناء الانتظار.',
+    fa: 'قبل از پایان اجازه‌تان، و زودتر از دو ماه مانده نه، درخواست تمدید بدهید. آن وقت در زمان انتظار می‌توانید بمانید و معمولاً کار کنید.',
+    ru: 'Подайте на продление до окончания разрешения, но не раньше чем за два месяца. Тогда можно оставаться и обычно работать, пока ждёте.',
+    uk: 'Подайте на продовження до закінчення дозволу, але не раніше ніж за два місяці. Тоді можна залишатися й зазвичай працювати, поки чекаєте.',
+  },
+  {
+    id: 'migoverklaga', kind: 'right', when: /migrationsverket/i, re: /[öo]verklag/i,
+    sv: 'Du kan överklaga beslutet. Skicka överklagandet till Migrationsverket, inte till domstolen, inom den tid som står i beslutet (oftast tre veckor). Migrationsverket skickar det vidare till domstolen.',
+    en: 'You can appeal the decision. Send the appeal to Migrationsverket, not to the court, within the time stated in the decision (usually three weeks). Migrationsverket passes it on to the court.',
+    ar: 'يمكنك الطعن في القرار. أرسل الطعن إلى Migrationsverket وليس إلى المحكمة، خلال المدة المكتوبة في القرار (غالباً ثلاثة أسابيع). Migrationsverket ترسله إلى المحكمة.',
+    fa: 'می‌توانید به تصمیم اعتراض کنید. اعتراض را به Migrationsverket بفرستید، نه به دادگاه، در مهلتی که در تصمیم آمده (معمولاً سه هفته). Migrationsverket آن را به دادگاه می‌فرستد.',
+    ru: 'Решение можно обжаловать. Отправьте жалобу в Migrationsverket, а не в суд, в срок, указанный в решении (обычно три недели). Migrationsverket передаст её в суд.',
+    uk: 'Рішення можна оскаржити. Надішліть скаргу до Migrationsverket, а не до суду, у строк, зазначений у рішенні (зазвичай три тижні). Migrationsverket передасть її до суду.',
+  },
   {
     id: 'beslututan', kind: 'consequence', re: /om (vi|du) inte (f[åa]r|skickar|svarar|h[öo]r)[^.]{0,80}(fattar vi beslut|kommer vi att fatta|kan vi (komma att )?(avsl[åa]|fatta))/i,
     sv: 'Svarar du inte, eller skickar inte det som begärs, fattar myndigheten beslut utifrån det de redan vet. Det blir ofta ett nej.',
@@ -385,6 +448,7 @@ export function explainPhrases(text) {
   const out = [];
   for (const p of PHRASES) {
     if (p.scope === 'bistand' && !bistand) continue;
+    if (p.when && !p.when.test(flat)) continue;
     const m = flat.match(p.re);
     if (!m) continue;
     // The whole sentence around the match, for "In the letter: …"

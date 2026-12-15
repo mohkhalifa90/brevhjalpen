@@ -371,3 +371,18 @@ bdi{white-space:nowrap}
 .formguide li{display:flex;flex-direction:column;gap:3px;padding:10px 0;border-top:1px solid var(--line)}
 .formguide li:first-child{border-top:0;padding-top:0}
 .formguide b{color:var(--brand)}
+
+/* ---------- reply writer ---------- */
+.rform{display:flex;flex-direction:column;gap:12px}
+.rform h2{margin:0}
+.rf{display:flex;flex-direction:column;gap:5px;font-weight:600;font-size:.92rem}
+.rf input,.rf textarea{font:inherit;font-weight:400;min-height:46px;border-radius:12px;border:1px solid var(--line);background:var(--surface);padding:10px 12px;color:var(--ink)}
+.rset{border:0;margin:0;padding:0;display:flex;flex-direction:column;gap:6px}
+.rset legend{font-weight:600;font-size:.92rem;margin-bottom:6px;padding:0}
+.rchk{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:var(--surface);cursor:pointer}
+.rchk input{width:20px;height:20px;margin:2px 0 0;flex:none;accent-color:var(--brand)}
+.rchk span{display:flex;flex-direction:column;gap:3px;line-height:1.4}
+.rchk small{color:var(--muted);font-size:.8rem}
+.rchk:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
+.letterout{min-height:340px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;line-height:1.5;white-space:pre-wrap}
+.rnote{display:flex;gap:6px;align-items:center;margin:-6px 0 8px}.rnote svg{width:16px;height:16px;flex:none}

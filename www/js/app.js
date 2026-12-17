@@ -6,7 +6,7 @@ import { SAMPLES } from './samples.js';
 import { phraseById } from './phrases.js';
 import { repliesFor, buildLetter, REPLIES } from './replies.js';
 
-const VERSION = '0.6.0';
+const VERSION = '0.6.1';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -398,13 +398,21 @@ function bindDocs(docs) {
   update();
 }
 
+function phoneBtn(phone) {
+  const lbl = phone.switchboard ? esc(t('callSwitch', phone.name || '')) : phone.name ? esc(t('callSender', phone.name)) : `${t('callNumber')} <span class="num">${esc(phone.number)}</span>`;
+  return `<a class="btn soft" href="${telHref(phone.number)}">${ICON.phone}<span>${lbl}${phone.switchboard ? `<span class="small" style="display:block;font-weight:400">${t('switchNote')}</span>` : ''}</span></a>`;
+}
+
 // The phone number to call about this letter: the clinic, a number in the letter, or the municipality.
 function phoneFor(r) {
   if (r.clinic?.phone) return { number: r.clinic.phone, name: r.clinic.name };
-  const p = r.keyPoints?.phones?.[0];
+  const ps = r.keyPoints?.phones || [];
+  const p = ps.find((x) => !x.switchboard);
   if (p) return { number: p.number, name: r.sender?.name };
+  const sw = ps[0];
+  if (sw) return { number: sw.number, switchboard: true, name: r.sender?.name };
   const k = r.sender?.id === 'kommun' && KOMMUNER[prefs.kommun];
-  if (k) return { number: k.phone, name: k.short };
+  if (k) return { number: k.phone, name: k.short, switchboard: true };
   return null;
 }
 
@@ -532,7 +540,7 @@ function renderResult() {
   const nsButtons = [
     key ? `<button class="btn solid" type="button" id="calBtn">${ICON.cal}${t('calendar')}</button>` : '',
     r.ocr ? `<button class="btn soft" type="button" data-copy="${esc(r.ocr)}">${ICON.copy}${t('copyOcr')}</button>` : '',
-    phone ? `<a class="btn soft" href="${telHref(phone.number)}">${ICON.phone}<span>${phone.name ? esc(t('callSender', phone.name)) : `${t('callNumber')} <span class="num">${esc(phone.number)}</span>`}</span></a>` : '',
+    phone ? phoneBtn(phone) : '',
   ].filter(Boolean).join('');
   const next = unknown && !key ? '' : `<section class="card next" aria-labelledby="nsH">
     <h2 id="nsH" class="eyebrow">${t('nextStep')}</h2>
@@ -582,7 +590,7 @@ function renderResult() {
 
   const senderWeb = r.sender?.web || (r.sender?.id && SENDERS.find((s) => s.id === r.sender.id)?.web);
   const helpBody = `<div class="helpcard">
-    <div class="actions"><button class="btn solid" type="button" data-share>${ICON.share}${t('askHelp')}</button>${phone ? `<a class="btn soft" href="${telHref(phone.number)}">${ICON.phone}<span>${phone.name ? esc(t('callSender', phone.name)) : `${t('callNumber')} <span class="num">${esc(phone.number)}</span>`}</span></a>` : ''}</div>
+    <div class="actions"><button class="btn solid" type="button" data-share>${ICON.share}${t('askHelp')}</button>${phone ? phoneBtn(phone) : ''}</div>
     ${kommun ? `<p class="small muted" style="margin:0">${esc(kommun.help[L()] || kommun.help.en)}</p><div class="actions"><a class="btn soft sm" href="${telHref(kommun.phone)}">${ICON.phone}${esc(kommun.short)} · <span class="num">${esc(kommun.phone)}</span></a><a class="btn ghost sm" href="${kommun.web}" target="_blank" rel="noopener">${ICON.web}${t('website')}</a></div>` : ''}
     ${senderWeb ? `<div class="actions"><a class="btn ghost sm" href="${esc(senderWeb)}" target="_blank" rel="noopener">${ICON.web}${t('senderSite')}${r.sender?.name ? ': ' + esc(r.sender.name) : ''}</a></div>` : ''}
   </div>`;

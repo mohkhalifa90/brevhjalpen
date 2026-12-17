@@ -325,3 +325,26 @@ test('Every reply option has text in all six languages', async () => {
     for (const o of [...(rep.options || []), ...(rep.wishes || [])]) assert.ok(o.t[l], `${rep.id}.${o.id} ${l}`);
   }
 });
+
+test('Blank Eskilstuna kallelse (no date filled in) is an invitation, not a decision', () => {
+  const r = analyze(fx('esk_kallelse_mall.txt'), { today: new Date('2026-12-17T12:00:00') });
+  assert.equal(r.type.id, 'kommun_besok');
+  assert.ok(!r.type.actions.includes('appeal'));
+  assert.equal(r.interpreter, null, '"Tolk i språk" names no language');
+  assert.ok(r.keyPoints.phones.every((p) => p.switchboard), 'the footer number is the switchboard, not the case worker');
+  const tolk = r.explained.find((e) => e.id === 'tolk');
+  assert.equal(tolk.quote, 'Tolk i språk är bokad till mötet.');
+});
+
+test('Västerås nybesök: a long list of papers from other agencies does not make it a Försäkringskassan letter', () => {
+  const r = analyze(fx('vas_nybesok_mall.txt'), { today: new Date('2026-12-17T12:00:00') });
+  assert.equal(r.sender.id, 'kommun');
+  assert.equal(r.type.id, 'kommun_besok');
+  assert.ok(r.documents.length >= 5);
+});
+
+test('Quotes stop at the end of a line-based sentence, without OCR crumbs', () => {
+  const r = analyze(fx('esk_info_aktivitet_ocr.txt'), { today: new Date('2026-12-17T12:00:00') });
+  const q = r.explained.find((e) => e.id === 'akt4a').quote;
+  assert.match(q, /^1 juli 2026 införs en lag om aktivitetskrav/);
+});

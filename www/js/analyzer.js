@@ -1,7 +1,9 @@
 // Brevhjälpen – on-device letter analysis.
 // Pure functions, no network, no storage. Runs in the browser and in Node (tests).
 import { explainPhrases } from './phrases.js';
-import { SENDERS, LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY } from './content.js';
+import { SENDERS, LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER } from './content.js';
+// Municipal switchboards: never the case worker's own number.
+const SWITCHBOARDS = new Set(Object.values(KOMMUNER).map((k) => k.phone.replace(/\D/g, '')));
 
 const MONTHS = {
   januari: 1, jan: 1, februari: 2, feb: 2, mars: 3, mar: 3, april: 4, apr: 4, maj: 5,
@@ -161,16 +163,30 @@ function grab(text, re) { const m = text.match(re); return m ? m[1].trim() : nul
 function detectSender(text) {
   let best = null;
   for (const s of SENDERS) {
-    const hits = (text.match(new RegExp(s.re.source, s.re.flags.includes('g') ? s.re.flags : s.re.flags + 'g')) || []).length;
+    // Where a name appears matters: the letterhead and the footer say who sent the letter, while
+    // "kopia på ansökan från Försäkringskassan" in a list only mentions another agency.
+    let hits = 0;
+    for (const m of text.matchAll(new RegExp(s.re.source, s.re.flags.includes('g') ? s.re.flags : s.re.flags + 'g'))) {
+      const before = text.slice(Math.max(0, m.index - 14), m.index);
+      const mention = /\b(fr[åa]n|till|hos|via|med|av|och|eller|om)\s+$/i.test(before);
+      const head = m.index < 400, foot = m.index > text.length - 400;
+      hits += mention ? 0.3 : head ? 3 : foot ? 2 : 1;
+    }
     if (hits && (!best || hits > best.hits)) best = { ...s, hits };
   }
   if (best && best.id === 'kommun') {
-    const name = text.match(/\b([A-ZÅÄÖ][a-zåäö]+(?: [A-ZÅÄÖ][a-zåäö]+)? (kommun|stad))\b/);
-    if (name) best.name = name[1];
+    const name = text.match(/\b([A-ZÅÄÖ][a-zåäö]+(?: [A-ZÅÄÖ][a-zåäö]+)?)\s+(kommun|stad)\b/);
+    if (name) best.name = `${name[1]} ${name[2]}`;
+    else {
+      // The logo is often split over two lines or misread; the website still names the town.
+      const k = Object.values(KOMMUNER).find((x) => x.web && (new RegExp(x.web.replace(/^https?:\/\/(www\.)?/, '').replace(/\./g, '\\.'), 'i').test(text) || new RegExp(`\\b${x.short}\\b`).test(text)));
+      if (k) best.name = k.name;
+    }
   }
   return best;
 }
 
+const INVITE_RE = /^\s*KALLELSE\b|kallas (du\/ni |du |ni )?till ett (personligt )?m[öo]te|v[äa]lkommen p[åa] bes[öo]k/im;
 function detectType(text, sender, hasMeeting) {
   let best = null;
   for (const t of LETTER_TYPES) {
@@ -180,7 +196,10 @@ function detectType(text, sender, hasMeeting) {
     if (t.sender && sender && t.sender !== sender.id) score -= 3;
     // An appointment letter must contain an appointment. Without a date and a time,
     // it is safer to say "we don't know" than to explain the wrong letter.
-    if (t.actions.includes('attend') && !hasMeeting) score -= 6;
+    // A blank template ("Datum: XXXX-XX-XX") is still clearly an invitation when it says so.
+    if (t.actions.includes('attend') && !hasMeeting && !INVITE_RE.test(text)) score -= 6;
+    // A letter that invites you to a meeting and never says "beslut" is not a decision to appeal.
+    if (t.actions.includes('appeal') && INVITE_RE.test(text) && !/beslut/i.test(text)) score -= 6;
     if (!best || score > best.score) best = { type: t, score };
   }
   if (!best || best.score < 3) return { type: UNKNOWN_TYPE, confidence: 0 };
@@ -213,7 +232,9 @@ export function keyPoints(rawText) {
       if (/^(19|20)\d{6}/.test(key) || /^\d{3}\s?\d{2}$/.test(num)) continue;
       seen.add(key);
       const ctx = line.slice(0, m.index).replace(/[|>*•]+/g, ' ').replace(/\s+/g, ' ').trim().split(/[.:;]/).pop().trim().slice(-60);
-      phones.push({ number: num, label: ctx.replace(/(på )?nummer$|telefon(nummer)?:?$|tel\.?:?$|,$/i, '').trim() });
+      const label = ctx.replace(/(på )?nummer$|telefon(nummer)?:?$|tel\.?:?$|,$/i, '').trim();
+      const switchboard = SWITCHBOARDS.has(key) || /v[äa]xel|vxl|kontaktcenter|kundcenter/i.test(ctx);
+      phones.push({ number: num, label, switchboard });
     }
   }
   const sites = [...new Set((text.match(/\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.se\b/gi) || []).map((x) => x.toLowerCase()))].slice(0, 4);
@@ -327,7 +348,9 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     }
   }
   // An interpreter booked for a visit: "Tolk på arabiska är bokat"
-  const interpreter = type.actions.includes('attend') ? grab(text.replace(/\s+/g, ' '), /tolk (?:p[åa]|i) ([a-zåäö]{3,20}) (?:[äa]r|har) bokad?t?/i) : null;
+  // Blank templates say "Tolk i språk" or "Tolk på (språk)": a language is not named, so show none.
+  const tolkLang = type.actions.includes('attend') ? grab(text.replace(/\s+/g, ' '), /tolk (?:p[åa]|i) \(?([a-zåäö]{2,20})\)? (?:[äa]r|har) bokad?t?/i) : null;
+  const interpreter = tolkLang && !/^(spr[åa]k|xx+|x)$/i.test(tolkLang) ? tolkLang : null;
   const action = type.actions[0];
   let daysLeft = null, urgency = 'low';
   const keyDate = deadline?.date || meeting?.date;

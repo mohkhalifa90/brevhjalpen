@@ -301,12 +301,20 @@ export const PHRASES = [
   },
   {
     id: 'tolk', kind: 'info', re: /tolk[^.\n]{0,30}(bokad|bokat)/i,
-    sv: 'En tolk är bokad till mötet. Är språket fel, eller behöver du ingen tolk, ring och säg det.',
-    en: 'An interpreter is booked for the meeting. If the language is wrong, or you need no interpreter, call and tell them.',
-    ar: 'تم حجز مترجم للموعد. إذا كانت اللغة خاطئة أو لا تحتاج مترجماً، اتصل وأخبرهم.',
-    fa: 'برای جلسه مترجم رزرو شده. اگر زبان اشتباه است یا مترجم لازم ندارید، تماس بگیرید و بگویید.',
-    ru: 'На встречу заказан переводчик. Если язык не тот или переводчик не нужен, позвоните и скажите.',
-    uk: 'На зустріч замовлено перекладача. Якщо мова не та або перекладач не потрібен, зателефонуйте й скажіть.',
+    sv: 'Kommunen har bokat en tolk till mötet.',
+    en: 'The municipality has booked an interpreter for the meeting.',
+    ar: 'حجزت البلدية مترجماً لك في هذا الموعد.',
+    fa: 'شهرداری برای این جلسه مترجم رزرو کرده است.',
+    ru: 'Коммуна заказала переводчика на эту встречу.',
+    uk: 'Комуна замовила перекладача на цю зустріч.',
+    act: {
+      sv: 'Om tolken har fel språk, eller om du inte behöver tolk, säg det till din handläggare före mötet.',
+      en: 'If the interpreter has the wrong language, or you do not need one, tell your case worker before the meeting.',
+      ar: 'إذا كانت لغة المترجم غير لغتك، أو لا تحتاج مترجماً، أخبر الموظف المسؤول عن ملفك قبل الموعد.',
+      fa: 'اگر زبان مترجم اشتباه است یا مترجم لازم ندارید، قبل از جلسه به مسئول پرونده‌تان بگویید.',
+      ru: 'Если язык переводчика не ваш или переводчик не нужен, скажите своему handläggare до встречи.',
+      uk: 'Якщо мова перекладача не ваша або перекладач не потрібен, скажіть своєму handläggare до зустрічі.',
+    },
   },
   // ---------- rights ----------
   {
@@ -439,6 +447,20 @@ export const PHRASES = [
   },
 ];
 
+function sentenceFlat(text) {
+  const lines = String(text || '').split('\n').map((l) => l.replace(/\s+/g, ' ').trim()).filter(Boolean);
+  let out = '';
+  lines.forEach((l, i) => {
+    if (i) {
+      const prev = lines[i - 1];
+      const brk = /[.!?:]$/.test(prev) || prev.length < 45 || /^[A-ZÅÄÖ][\wåäö ]{1,20}:/.test(l) || /^[-–•¤*]/.test(l);
+      out += brk ? '\u2029' : ' ';
+    }
+    out += l;
+  });
+  return out;
+}
+
 const ORDER = { reason: 0, consequence: 1, duty: 2, action: 3, right: 4, info: 5 };
 
 /** The phrases found in a letter, each with the sentence from the letter it was found in. */
@@ -451,12 +473,18 @@ export function explainPhrases(text) {
     if (p.when && !p.when.test(flat)) continue;
     const m = flat.match(p.re);
     if (!m) continue;
-    // The whole sentence around the match, for "In the letter: …"
-    const start = Math.max(flat.lastIndexOf('. ', m.index) + 2, flat.lastIndexOf('•', m.index) + 1, 0);
-    let end = flat.indexOf('. ', m.index + m[0].length);
-    end = end < 0 ? flat.length : end + 1;
-    let quote = flat.slice(start, end).trim();
-    if (quote.length > 240) quote = (start < m.index - 100 ? '… ' : '') + flat.slice(Math.max(start, m.index - 100), Math.min(end, m.index + m[0].length + 120)).trim() + ' …';
+    // The whole sentence around the match, for "In the letter: …". Sentences end at ". " or at a
+    // line break that ends a heading, a field ("Datum: …") or a short line.
+    const segs = sentenceFlat(text);
+    const sm = segs.match(p.re) || m;
+    const at = sm.index;
+    const start = Math.max(segs.lastIndexOf('. ', at) + 2, segs.lastIndexOf('\u2029', at) + 1, segs.lastIndexOf('•', at) + 1, 0);
+    const ends = [segs.indexOf('. ', at + sm[0].length), segs.indexOf('\u2029', at + sm[0].length)].filter((x) => x >= 0);
+    const endAt = ends.length ? Math.min(...ends) : segs.length;
+    const end = segs[endAt] === '.' ? endAt + 1 : endAt;
+    const clean = (x) => x.replace(/\u2029/g, ' ').replace(/\s+/g, ' ').trim();
+    let quote = clean(segs.slice(start, end)).replace(/^(?:[^A-Za-zÅÄÖåäö0-9"«(]+|[a-zåäö]{1,2}\s+)+(?=[A-ZÅÄÖ])/, '');
+    if (quote.length > 240) quote = (start < at - 100 ? '… ' : '') + clean(segs.slice(Math.max(start, at - 100), Math.min(end, at + sm[0].length + 120))) + ' …';
     out.push({ id: p.id, kind: p.kind, quote });
   }
   const found = new Set(out.map((o) => o.id));

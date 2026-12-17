@@ -176,7 +176,7 @@ function detectSender(text) {
   }
   if (best && best.id === 'kommun') {
     const name = text.match(/\b([A-ZÅÄÖ][a-zåäö]+(?: [A-ZÅÄÖ][a-zåäö]+)?)\s+(kommun|stad)\b/);
-    if (name) best.name = `${name[1]} ${name[2]}`;
+    if (name) best.name = `${name[1].replace(/^(Postadress|Bes[öo]ksadress|Telefon|Adress|Hej|Datum|Till|Fr[åa]n|Med|Ditt|Din|V[äa]lkommen)\s+/, '')} ${name[2]}`;
     else {
       // The logo is often split over two lines or misread; the website still names the town.
       const k = Object.values(KOMMUNER).find((x) => x.web && (new RegExp(x.web.replace(/^https?:\/\/(www\.)?/, '').replace(/\./g, '\\.'), 'i').test(text) || new RegExp(`\\b${x.short}\\b`).test(text)));
@@ -184,6 +184,49 @@ function detectSender(text) {
     }
   }
   return best;
+}
+
+// ---------- phone hours: "Teltid: 10.00-11.00 måndagar, onsdagar-fredag", "Telefontid 08.30 - 09.30" ----------
+const DAYS = [['mån', 1], ['tis', 2], ['ons', 3], ['tors', 4], ['tor', 4], ['fre', 5], ['lör', 6], ['sön', 0]];
+function dayNo(word) { const w = word.toLowerCase(); const d = DAYS.find(([p]) => w.startsWith(p)); return d ? d[1] : null; }
+export function findPhoneHours(text) {
+  const flat = text.replace(/\s+/g, ' ');
+  const m = flat.match(/\b(?:tel(?:efon)?tid|teltid|telefontider)\b\s*(?:är|:)?\s*(?:(?:kl\.?|klockan)\s*)?(\d{1,2})[.:](\d{2})\s*[-–]\s*(\d{1,2})[.:](\d{2})([^.]{0,70})/i);
+  if (!m) return null;
+  const pad = (h, mm) => `${String(+h).padStart(2, '0')}:${mm}`;
+  const from = pad(m[1], m[2]), to = pad(m[3], m[4]);
+  if (from >= to) return null;
+  let days = null;
+  const tail = m[5].toLowerCase();
+  if (/vardag/.test(tail)) days = [1, 2, 3, 4, 5];
+  else {
+    const found = [];
+    const re = /(m[åa]n|tis|ons|tors?|fre|l[öo]r|s[öo]n)[a-zåäö]*/g;
+    let w, last = null, lastEnd = 0;
+    while ((w = re.exec(tail))) {
+      const d = dayNo(w[0].replace('a', 'å').replace(/^lo/, 'lö').replace(/^so/, 'sö'));
+      if (d == null) continue;
+      if (last != null && /^\s*[-–]/.test(tail.slice(lastEnd, w.index)) && w.index - lastEnd < 30) {
+        for (let x = last + 1; x <= (d || 7); x++) found.push(x % 7);
+      } else found.push(d);
+      last = d; lastEnd = w.index + w[0].length;
+      if (!/^\s*(?:,|och\b|-|–|$)/.test(tail.slice(lastEnd)) && !/^[a-zåäö,]*\s*,/.test(tail.slice(lastEnd))) break;
+    }
+    if (found.length) days = [...new Set(found)].sort((a, b) => ((a || 7) - (b || 7)));
+  }
+  return { from, to, days };
+}
+
+// ---------- another paper in the same envelope ----------
+const ENCLOSURE_RE = /\b(?:skickas (?:[äa]ven|ocks[åa]) (?:ett|en)\s+[a-zåäö]+|bifogas|bifogad[et]?\s+(?:finns|[äa]r|ber[äa]kning|blankett|beslut|lista|brev)|h[äa]r bifogas|i bilagan|se bilaga|bilagor?:|medf[öo]ljer|f[öo]ljer med (?:detta|brevet))\b/i;
+function findEnclosure(text) {
+  const flat = text.replace(/\s+/g, ' ');
+  const m = flat.match(ENCLOSURE_RE);
+  if (!m) return null;
+  const start = Math.max(flat.lastIndexOf('. ', m.index) + 2, 0);
+  let end = flat.indexOf('. ', m.index);
+  end = end < 0 ? Math.min(flat.length, m.index + 160) : end + 1;
+  return { quote: flat.slice(start, end).trim().slice(0, 220) };
 }
 
 const INVITE_RE = /^\s*KALLELSE\b|kallas (du\/ni |du |ni )?till ett (personligt )?m[öo]te|v[äa]lkommen p[åa] bes[öo]k/im;
@@ -234,7 +277,7 @@ export function keyPoints(rawText) {
       const ctx = line.slice(0, m.index).replace(/[|>*•]+/g, ' ').replace(/\s+/g, ' ').trim().split(/[.:;]/).pop().trim().slice(-60);
       const label = ctx.replace(/(på )?nummer$|telefon(nummer)?:?$|tel\.?:?$|,$/i, '').trim();
       const switchboard = SWITCHBOARDS.has(key) || /v[äa]xel|vxl|kontaktcenter|kundcenter/i.test(ctx);
-      phones.push({ number: num, label, switchboard });
+      phones.push({ number: num, label, switchboard, top: phones.length === 0 && text.indexOf(line) < 400 });
     }
   }
   const sites = [...new Set((text.match(/\b(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)*\.se\b/gi) || []).map((x) => x.toLowerCase()))].slice(0, 4);
@@ -366,6 +409,8 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     deadline, meeting, letterDate: letterDate ? toISO(letterDate) : null,
     amount: amount ? { value: amount.value, raw: amount.raw, context: amount.context } : null,
     ocr, ocrValid: ocr ? luhn(ocr) : null, bankgiro, plusgiro, caseNumber, phone,
+    phoneHours: findPhoneHours(text), enclosure: findEnclosure(text),
+    amounts: findAmounts(text).sort((a, b) => b.score - a.score || b.value - a.value).filter((a, i, all) => all.findIndex((x) => x.value === a.value) === i).slice(0, 3).map(({ value, raw }) => ({ value, raw })),
     daysLeft, urgency,
     dates: dates.map(({ iso, kind, raw }) => ({ iso, kind, raw })),
     glossary: findGlossary(text),

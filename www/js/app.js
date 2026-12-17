@@ -6,7 +6,7 @@ import { SAMPLES } from './samples.js';
 import { phraseById } from './phrases.js';
 import { repliesFor, buildLetter, REPLIES } from './replies.js';
 
-const VERSION = '0.6.1';
+const VERSION = '0.7.0';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -74,6 +74,7 @@ const ICON = {
   check: '<svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg>',
   page: '<svg viewBox="0 0 24 24"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/></svg>',
   plus: '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>',
+  clock: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   sun: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
   table: '<svg viewBox="0 0 24 24"><path d="M3 9h18M6 9v11M18 9v11"/><rect x="7" y="4" width="10" height="5" rx="1"/></svg>',
   frame: '<svg viewBox="0 0 24 24"><path d="M4 8V4h4M16 4h4v4M20 16v4h-4M8 20H4v-4"/><path d="M9 9h6M9 12h6M9 15h4"/></svg>',
@@ -399,7 +400,7 @@ function bindDocs(docs) {
 }
 
 function phoneBtn(phone) {
-  const lbl = phone.switchboard ? esc(t('callSwitch', phone.name || '')) : phone.name ? esc(t('callSender', phone.name)) : `${t('callNumber')} <span class="num">${esc(phone.number)}</span>`;
+  const lbl = phone.caseworker ? `${t('callCaseworker')} <span class="num">${esc(phone.number)}</span>` : phone.switchboard ? esc(t('callSwitch', phone.name || '')) : phone.name ? esc(t('callSender', phone.name)) : `${t('callNumber')} <span class="num">${esc(phone.number)}</span>`;
   return `<a class="btn soft" href="${telHref(phone.number)}">${ICON.phone}<span>${lbl}${phone.switchboard ? `<span class="small" style="display:block;font-weight:400">${t('switchNote')}</span>` : ''}</span></a>`;
 }
 
@@ -408,6 +409,7 @@ function phoneFor(r) {
   if (r.clinic?.phone) return { number: r.clinic.phone, name: r.clinic.name };
   const ps = r.keyPoints?.phones || [];
   const p = ps.find((x) => !x.switchboard);
+  if (p && p.top && /handl[äa]ggare|socialsekreterare/i.test(r.text)) return { number: p.number, caseworker: true };
   if (p) return { number: p.number, name: r.sender?.name };
   const sw = ps[0];
   if (sw) return { number: sw.number, switchboard: true, name: r.sender?.name };
@@ -431,6 +433,58 @@ function nextStepText(r, tt, key) {
 }
 
 const fold = (id, title, body, open = false, extra = '') => `<details class="card fold" id="${id}" ${open ? 'open' : ''}><summary><h2>${title}${extra}</h2>${ICON.chev}</summary>${body}</details>`;
+
+// ---------- phone hours: when you can reach your case worker ----------
+const dayName = (d, style = 'long') => new Date(2023, 0, 1 + d).toLocaleDateString(intlLocale(), { weekday: style }); // 2023-01-01 is a Sunday
+function daysText(days) {
+  if (!days) return '';
+  const sep = ['ar', 'fa'].includes(L()) ? '، ' : ', ';
+  const order = days.map((d) => d || 7).sort((x, y) => x - y);
+  const groups = [];
+  for (const d of order) { const g = groups[groups.length - 1]; if (g && d === g[1] + 1) g[1] = d; else groups.push([d, d]); }
+  return groups.map(([x, y]) => (x === y ? dayName(x % 7) : y === x + 1 ? dayName(x % 7) + sep + dayName(y % 7) : `${dayName(x % 7)}–${dayName(y % 7)}`)).join(sep);
+}
+function phoneStatus(ph, now = new Date()) {
+  const hm = (x) => +x.slice(0, 2) * 60 + +x.slice(3);
+  const okDay = (d) => (ph.days ? ph.days.includes(d) : d >= 1 && d <= 5);
+  const mins = now.getHours() * 60 + now.getMinutes();
+  if (okDay(now.getDay())) {
+    if (mins >= hm(ph.from) && mins < hm(ph.to)) return { open: true, text: t('phNow', ph.to) };
+    if (mins < hm(ph.from)) return { open: false, text: t('phToday', ph.from) };
+  }
+  for (let i = 1; i <= 7; i++) {
+    const d = (now.getDay() + i) % 7;
+    if (okDay(d)) return { open: false, text: i === 1 ? t('phTomorrow', ph.from) : t('phNext', dayName(d), ph.from) };
+  }
+  return null;
+}
+function phoneHoursHtml(r) {
+  const ph = r.phoneHours;
+  if (!ph) return '';
+  const st = phoneStatus(ph);
+  const when = `<bdi class="num" dir="ltr">${ph.from}–${ph.to}</bdi>${ph.days ? ` · ${esc(daysText(ph.days))}` : ''}`;
+  return `<div class="phours${st?.open ? ' open' : ''}">${ic('clock')}<span><b>${t('phHours')}</b> ${when}${st ? `<span class="phst">${esc(st.text)}</span>` : ''}</span></div>`;
+}
+
+// ---------- another paper in the same envelope ----------
+function enclosureHtml(r) {
+  if (!r.enclosure) return '';
+  return `<section class="card enclose" aria-labelledby="encH">${ic('page')}<div><h2 id="encH">${t('encTitle')}</h2>
+    <p style="margin:0 0 8px" data-say>${t((current.pages || 1) > 1 ? 'encTextMore' : 'encText')}</p>
+    <p class="small muted" lang="sv" dir="ltr" style="margin:0 0 10px">«${esc(r.enclosure.quote)}»</p>
+    ${current.sample ? '' : `<button class="btn soft sm" type="button" id="encAdd">${ic('plus')}${t('addPage')}</button>`}</div></section>`;
+}
+
+// ---------- unknown letter: what the app could still find ----------
+function foundHtml(r) {
+  const kinds = { letter: 'fLetter', deadline: 'fDeadline', meeting: 'fMeeting', other: 'fOther' };
+  const dates = (r.dates || []).filter((d, i, a) => a.findIndex((x) => x.iso === d.iso) === i).slice(0, 6);
+  if (!dates.length && !(r.amounts || []).length) return '';
+  return `<section class="card"><h2>${t('foundTitle')}</h2><p class="small muted" style="margin:-4px 0 10px">${t('foundNote')}</p><div class="kv">
+    ${dates.map((d) => `<div class="r"><span class="k">${t(kinds[d.kind] || 'fOther')}</span><span class="v">${esc(fmtShort(d.iso))}</span></div>`).join('')}
+    ${(r.amounts || []).map((a) => `<div class="r"><span class="k">${t('fAmount')}</span><span class="v num">${esc(fmtMoney(a.value))}</span></div>`).join('')}
+  </div></section>`;
+}
 
 // ---------- write a reply in Swedish ----------
 const REPLY_ICON = { appeal: 'mail', clock: 'cal', cal: 'cal', help: 'help', copy: 'copy' };
@@ -547,6 +601,7 @@ function renderResult() {
     ${unknown ? '' : `<p class="nstext" data-say>${rt(nextStepText(r, tt, key))}</p>`}
     ${due}
     ${nsButtons ? `<div class="actions">${nsButtons}</div>` : ''}
+    ${phoneHoursHtml(r)}
   </section>`;
 
   // --- when the app is unsure: choose the type, call, or ask someone ---
@@ -632,6 +687,9 @@ function renderResult() {
     </section>
     ${unsure}
     ${next}
+    ${unknown && !key ? phoneHoursHtml(r) : ''}
+    ${enclosureHtml(r)}
+    ${unknown ? foundHtml(r) : ''}
     <div class="tiles" role="group">
       <button class="tile" type="button" id="spkBtn" aria-pressed="false" ${canSpeak() ? '' : 'hidden'}>${ICON.speak}<span>${t('listen')}</span></button>
       <button class="tile" type="button" id="saveBtn" ${isSaved ? 'disabled' : ''}>${key ? ICON.bell : ICON.save}<span>${isSaved ? t('saved') : key ? t('saveRemind') : t('save')}</span></button>
@@ -699,6 +757,7 @@ function renderResult() {
     $('#addCam').onclick = () => openPicker('cam', 'append');
     $('#addFile').onclick = () => openPicker('file', 'append');
   }
+  if ($('#encAdd')) $('#encAdd').onclick = () => { const b = $('#addPage'); b.scrollIntoView({ block: 'center', behavior: 'smooth' }); if ($('#addMenu').hidden) b.click(); };
   if ($('#reBtn')) $('#reBtn').onclick = () => { const res = analyze($('#editT').value, { typeId: current.typeId }); current = { ...current, result: res, text: res.text, savedId: null }; renderResult(); };
   if ($('#trBtn')) $('#trBtn').onclick = () => translateText(r.text);
 }

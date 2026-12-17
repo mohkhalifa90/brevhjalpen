@@ -386,3 +386,12 @@ bdi{white-space:nowrap}
 .rchk:has(input:checked){border-color:var(--brand);background:var(--brand-soft)}
 .letterout{min-height:340px;font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.85rem;line-height:1.5;white-space:pre-wrap}
 .rnote{display:flex;gap:6px;align-items:center;margin:-6px 0 8px}.rnote svg{width:16px;height:16px;flex:none}
+
+/* phone hours, enclosure */
+.phours{display:flex;gap:8px;align-items:flex-start;margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--surface-2,rgba(0,0,0,.04));font-size:.92rem;line-height:1.45}
+.phours svg{width:18px;height:18px;flex:none;margin-top:2px}
+.phours .phst{display:block;color:var(--muted);font-size:.86rem}
+.phours.open .phst{color:var(--ok,#1a7f4b);font-weight:600}
+.card.enclose{display:flex;gap:12px;align-items:flex-start;border:2px dashed var(--brand)}
+.card.enclose > svg{width:26px;height:26px;flex:none;color:var(--brand);margin-top:2px}
+.card.enclose h2{margin:0 0 4px}

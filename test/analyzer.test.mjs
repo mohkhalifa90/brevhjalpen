@@ -348,3 +348,22 @@ test('Quotes stop at the end of a line-based sentence, without OCR crumbs', () =
   const q = r.explained.find((e) => e.id === 'akt4a').quote;
   assert.match(q, /^1 juli 2026 införs en lag om aktivitetskrav/);
 });
+
+test('Phone hours: days and hours, even when OCR breaks the line', async () => {
+  const { findPhoneHours } = await import('../www/js/analyzer.js');
+  assert.deepEqual(findPhoneHours('Teltid: 10.00 -11.00 måndagar, onsdagar-\nfredag'), { from: '10:00', to: '11:00', days: [1, 3, 4, 5] });
+  assert.deepEqual(findPhoneHours('Telefontid: 08:30-09:30 måndag-torsdag'), { from: '08:30', to: '09:30', days: [1, 2, 3, 4] });
+  assert.deepEqual(findPhoneHours('telefontid kl. 9.00-10.00 vardagar'), { from: '09:00', to: '10:00', days: [1, 2, 3, 4, 5] });
+  assert.deepEqual(findPhoneHours('Telefontid: 13.00-14.00 tisdagar och torsdagar. Ring'), { from: '13:00', to: '14:00', days: [2, 4] });
+  assert.deepEqual(findPhoneHours('Telefontid 08.30 - 09.30'), { from: '08:30', to: '09:30', days: null });
+  assert.equal(findPhoneHours('Ring din handläggare under telefontid'), null);
+});
+
+test('Kallelse: enclosed kompletteringsbrev, case worker number, clean sender name', () => {
+  const r = analyze(fx('esk_kallelse.txt'), { today: new Date('2026-12-17T12:00:00') });
+  assert.match(r.enclosure.quote, /kompletteringsbrev/);
+  assert.equal(r.sender.name, 'Eskilstuna kommun');
+  const top = r.keyPoints.phones.find((p) => !p.switchboard);
+  assert.ok(top.top && top.number === '016-710 22 33');
+  assert.ok(r.keyPoints.phones.find((p) => p.number === '016-710 10 00').switchboard);
+});

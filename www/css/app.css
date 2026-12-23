@@ -409,3 +409,15 @@ bdi{white-space:nowrap}
 .pastelink{display:inline-flex;gap:8px;align-items:center;margin-top:12px;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .pastelink svg{width:18px;height:18px}
 .letterout.short{min-height:200px}
+
+/* contracts */
+.tool.wide{margin-top:12px;display:flex}
+.cflags,.cmissing{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.cflag{display:flex;flex-direction:column;gap:4px;padding:12px 14px;border-radius:12px;border-inline-start:4px solid var(--warn,#c27c00);background:var(--surface-2,rgba(0,0,0,.035));line-height:1.45}
+.cflag.stop{border-inline-start-color:var(--danger,#b3261e);background:rgba(179,38,30,.07)}
+.cflag span{font-size:.93rem}
+.cmissing li{padding-inline-start:22px;position:relative;line-height:1.45}
+.cmissing li::before{content:"";position:absolute;inset-inline-start:4px;top:.55em;width:8px;height:8px;border-radius:50%;background:var(--muted)}
+.cqs{margin:0;padding-inline-start:22px;display:flex;flex-direction:column;gap:10px}
+.cqs li span{display:block;line-height:1.45}
+.cqs small{color:var(--muted)}

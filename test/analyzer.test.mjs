@@ -416,3 +416,37 @@ test('School replies are short messages without personnummer', async () => {
   const txt = buildLetter(rep, r, { wish: 'come', opts: ['interp'], child: 'Omar', name: 'Mohammed' }, {}, 'ar');
   assert.equal(txt, 'Hej!\n\nJag kommer på föräldramötet. Jag är vårdnadshavare till Omar.\nJag behöver tolk på arabiska.\n\nMed vänlig hälsning\nMohammed');
 });
+
+// ---------- contracts (constructed examples) ----------
+test('Sublet contract: a fair one gives no warnings', () => {
+  const r = analyze(fx('avtal_andrahand_bra.txt'), { today: BASE });
+  assert.equal(r.type.id, 'avtal_hyra');
+  assert.deepEqual(r.contract.flags, []);
+  assert.deepEqual(r.contract.missing, []);
+  assert.equal(r.contract.found.rent, 7360);
+});
+test('Sublet contract: key money, cash, no registration, short notice, high rent', () => {
+  const c = analyze(fx('avtal_andrahand_risk.txt'), { today: BASE }).contract;
+  for (const f of ['r_buy', 'r_folkbok', 'r_cash', 'r_highrent', 'r_shortnotice', 'r_bigdeposit', 'r_landlordenter', 'r_noconsent']) assert.ok(c.flags.includes(f), f);
+  assert.equal(c.flags[0] === 'r_buy' || c.flags[0] === 'r_folkbok', true, 'stop-level warnings first');
+});
+test('Employment contract: a fair one, and one with unpaid trial, cash, F-skatt and long probation', () => {
+  const ok = analyze(fx('avtal_jobb_bra.txt'), { today: BASE });
+  assert.equal(ok.type.id, 'avtal_jobb');
+  assert.deepEqual(ok.contract.flags, []);
+  const bad = analyze(fx('avtal_jobb_risk.txt'), { today: BASE }).contract;
+  for (const f of ['j_unpaid', 'j_selfemployed', 'j_longprobation', 'j_cash', 'j_fewholiday', 'j_deduct', 'j_overtime']) assert.ok(bad.flags.includes(f), f);
+  assert.ok(bad.missing.includes('j_start') && bad.missing.includes('j_cba'));
+});
+test('Every contract text exists in all six languages', async () => {
+  const { TEXTS, MISSING, FLAGS, QUESTIONS } = await import('../www/js/contracts.js');
+  const langs = ['sv', 'en', 'ar', 'fa', 'ru', 'uk'];
+  for (const o of [...Object.values(TEXTS), ...Object.values(MISSING), ...Object.values(FLAGS).flatMap((f) => [f.t, f.act]), ...QUESTIONS.rental, ...QUESTIONS.job]) for (const l of langs) assert.ok(o[l], JSON.stringify(o).slice(0, 60) + ' ' + l);
+});
+test('A list of papers that mentions a rental contract is not a contract', () => {
+  assert.equal(analyze(fx('vas_nybesok_mall.txt'), { today: BASE }).type.id, 'kommun_besok');
+});
+test('Every school text exists in all six languages', async () => {
+  const { ITEMS, EVENTS, TASKS } = await import('../www/js/school.js');
+  for (const o of [...ITEMS.map((x) => x.t), ...EVENTS.flatMap((x) => [x.t, x.act]), ...TASKS.map((x) => x.t)]) for (const l of ['sv', 'en', 'ar', 'fa', 'ru', 'uk']) assert.ok(o[l], o.sv + ' ' + l);
+});

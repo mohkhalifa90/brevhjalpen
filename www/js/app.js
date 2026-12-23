@@ -6,8 +6,9 @@ import { SAMPLES } from './samples.js';
 import { phraseById } from './phrases.js';
 import { repliesFor, buildLetter, REPLIES } from './replies.js';
 import { ITEMS, EVENTS, TASKS } from './school.js';
+import { TEXTS as CT, MISSING as CM, FLAGS as CF, QUESTIONS as CQ } from './contracts.js';
 
-const VERSION = '0.7.0';
+const VERSION = '0.8.0';
 const $ = (s, el = document) => el.querySelector(s);
 const main = $('#main');
 // In Arabic/Persian text, keep Latin words, numbers and web addresses in their own direction (1177.se, not se.1177).
@@ -201,7 +202,8 @@ function home() {
     <section class="sec"><div class="grid2">
       <a class="tool" href="#/brev">${ICON.save}${t('navLetters')}<span>${saved.length ? esc(t('lettersIntro')) : esc(t('savedEmpty'))}</span></a>
       <a class="tool" href="#/ord">${ICON.book}${t('navWords')}<span>${t('wordsIntro')}</span></a>
-    </div></section>
+    </div>
+    <a class="tool wide" href="#/avtal">${ICON.check}${t('cTitle')}<span>${t('cTool')}</span></a></section>
     <details class="card fold"><summary><h2>${t('demoTitle')}</h2>${ICON.chev}</summary>
       <p class="muted small" style="margin:0 0 4px">${t('demoNote')}</p>
       <div class="list">${SAMPLES.map((s) => `<button class="li" type="button" data-sample="${s.id}"><span class="ic">${ICON.mail}</span><span class="tx"><span class="t">${esc(s.label[L()] || s.label.en)}</span></span>${ICON.chev}</button>`).join('')}</div>
@@ -436,6 +438,7 @@ function phoneFor(r) {
 // One sentence for the most important thing to do, built from the letter type and the dates found.
 function nextStepText(r, tt, key) {
   if (r.type === UNKNOWN_TYPE) return t('nsUnknown');
+  if (r.contract) return r.contract.flags.some((f) => CF[f].level === 'stop') ? t('nsContractStop') : r.contract.flags.length || r.contract.missing.length ? t('nsContractAsk', r.contract.flags.length + r.contract.missing.length) : t('nsContractOk');
   if (r.school) {
     const nx = r.school.next;
     if (!nx) return r.school.tasks.length ? schoolLabel(TASKS, r.school.tasks[0].id) : t('nsSchool');
@@ -454,6 +457,50 @@ function nextStepText(r, tt, key) {
 }
 
 const fold = (id, title, body, open = false, extra = '') => `<details class="card fold" id="${id}" ${open ? 'open' : ''}><summary><h2>${title}${extra}</h2>${ICON.chev}</summary>${body}</details>`;
+
+// ---------- a contract to check before signing ----------
+const cl = (o) => o[L()] || o.en;
+function contractCard(r) {
+  const c = r.contract;
+  if (!c) return '';
+  const val = (k, v) => {
+    if (k === 'rent' || k === 'firstRent' || k === 'deposit') return `<span class="num">${esc(fmtMoney(v))}</span>`;
+    if (k === 'furnished') return esc(t('cYes'));
+    if (k === 'notice' && v === '0') return esc(t('cNone'));
+    if (k === 'holiday') return esc(v === 'law' ? t('cByLaw') : t('cDays', v));
+    if (k === 'probation') return esc(t('cMonths', v));
+    if (k === 'cba') return esc(v === 'no' ? t('cNo') : t('cYes'));
+    return `<span lang="sv" dir="ltr">${esc(v)}</span>`;
+  };
+  const found = Object.entries(c.found).map(([k, v]) => `<div class="r"><span class="k">${esc(cl(CT[k]))}</span><span class="v">${val(k, v)}</span></div>`).join('');
+  const flags = c.flags.map((id) => { const f = CF[id]; return `<li class="cflag ${f.level}"><b data-say>${esc(cl(f.t))}</b><span data-say>${esc(cl(f.act))}</span></li>`; }).join('');
+  const missing = c.missing.map((id) => `<li data-say>${esc(cl(CM[id]))}</li>`).join('');
+  const qs = CQ[c.kind].map((q) => `<li><span data-say>${esc(cl(q))}</span>${L() !== 'sv' ? `<small lang="sv" dir="ltr">${esc(q.sv)}</small>` : ''}</li>`).join('');
+  const help = c.kind === 'rental'
+    ? `<a class="li" href="https://www.hyresgastforeningen.se" target="_blank" rel="noopener"><span class="ic">${ICON.help}</span><span class="tx"><span class="t">Hyresgästföreningen</span><span class="s">${esc(t('cHelpHgf'))}</span></span>${ICON.chev}</a>
+       <a class="li" href="https://www.domstol.se/hyres-och-arrendenamnd/" target="_blank" rel="noopener"><span class="ic">${ICON.help}</span><span class="tx"><span class="t">Hyresnämnden</span><span class="s">${esc(t('cHelpHn'))}</span></span>${ICON.chev}</a>`
+    : `<div class="li"><span class="ic">${ICON.help}</span><span class="tx"><span class="t">${esc(t('cUnion'))}</span><span class="s">${esc(t('cHelpUnion'))}</span></span></div>`;
+  return `${flags ? `<section class="card"><h2>${t('cFlags')}</h2><ul class="cflags">${flags}</ul></section>` : `<section class="card"><h2>${t('cFlags')}</h2><p style="margin:0" data-say>${t('cNoFlags')}</p></section>`}
+    ${missing ? `<section class="card"><h2>${t('cMissing')}</h2><p class="small muted" style="margin:-4px 0 8px">${t('cMissingNote')}</p><ul class="cmissing">${missing}</ul></section>` : ''}
+    ${found ? `<section class="card"><h2>${t('cFound')}</h2><div class="kv">${found}</div></section>` : ''}
+    <section class="card"><h2>${t('cQuestions')}</h2><p class="small muted" style="margin:-4px 0 8px">${t('cQuestionsNote')}</p><ol class="cqs">${qs}</ol></section>
+    <section class="card"><h2>${t('cHelp')}</h2><div class="list">${help}</div><p class="small muted" style="margin:10px 0 0">${t('cDisclaimer')}</p></section>`;
+}
+
+function contractView() {
+  view(`<div style="display:contents">
+    <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
+    <section class="card hero"><h2 tabindex="-1" id="cT">${t('cTitle')}</h2><p>${t('cIntro')}</p>
+      <div class="row"><button class="btn primary grow big" id="cCam" type="button">${ICON.camera}${t('takePhoto')}</button><button class="btn light grow" id="cFile" type="button">${ICON.image}${t('pickImagesPdf')}</button></div>
+      <a class="pastelink" href="#/text">${ICON.copy}${t('pasteText')}</a>
+      <p class="lock">${ICON.lock}${t('privacyLine')}</p></section>
+    <section class="card"><h2>${t('cWhat')}</h2><ul class="cmissing"><li>${t('cWhatRent')}</li><li>${t('cWhatJob')}</li></ul><p class="small muted" style="margin:8px 0 0">${t('cDisclaimer')}</p></section>
+  </div>`, '');
+  $('#backBtn').onclick = () => { location.hash = '#/'; };
+  $('#cCam').onclick = () => openPicker('cam');
+  $('#cFile').onclick = () => openPicker('file');
+  $('#cT').focus({ preventScroll: true });
+}
 
 // ---------- school, preschool, fritids ----------
 const schoolLabel = (list, id) => { const x = list.find((y) => y.id === id); return x ? x.t[L()] || x.t.en : id; };
@@ -728,7 +775,7 @@ function renderResult() {
   view(`<div style="display:contents">
     <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
     <section class="res-head">
-      <span class="chip">${t('from')}: ${esc(r.sender?.name || t('unknownSender'))}</span>
+      ${r.type.contract ? `<span class="chip">${t('cChip')}</span>` : `<span class="chip">${t('from')}: ${esc(r.sender?.name || t('unknownSender'))}</span>`}
       <h2 tabindex="-1" id="rTitle" data-say>${rt(tt.title)}</h2>
       ${pagesBar}
     </section>
@@ -737,6 +784,7 @@ function renderResult() {
     ${unknown && !key ? phoneHoursHtml(r) : ''}
     ${enclosureHtml(r)}
     ${schoolCard(r)}
+    ${contractCard(r)}
     ${unknown ? foundHtml(r) : ''}
     <div class="tiles" role="group">
       <button class="tile" type="button" id="spkBtn" aria-pressed="false" ${canSpeak() ? '' : 'hidden'}>${ICON.speak}<span>${t('listen')}</span></button>
@@ -1224,6 +1272,7 @@ function route() {
   else if (h.startsWith('#/kod/')) { const [k, id] = h.slice(6).split('/').map(decodeURIComponent); kodView(k, id); }
   else if (h === '#/resultat') renderResult();
   else if (h === '#/text') pasteView();
+  else if (h === '#/avtal') contractView();
   else if (h.startsWith('#/svar/')) replyView(decodeURIComponent(h.slice(7)));
   else if (h.startsWith('#/sparat/')) {
     const s = saved.find((x) => x.id === decodeURIComponent(h.slice(9)));

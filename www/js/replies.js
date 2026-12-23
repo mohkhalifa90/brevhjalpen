@@ -267,7 +267,7 @@ export const REPLIES = [
   },
 ];
 
-export const repliesFor = (r) => (r && r.type ? REPLIES.filter((x) => x.applies(r)) : []);
+export const repliesFor = (r) => (r && r.type && !r.type.contract ? REPLIES.filter((x) => x.applies(r)) : []);
 
 /** The whole letter in Swedish. f: the form, o: facts from the letter (dates already formatted). */
 export function buildLetter(rep, r, f, facts, lang) {

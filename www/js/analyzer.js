@@ -2,6 +2,7 @@
 // Pure functions, no network, no storage. Runs in the browser and in Node (tests).
 import { explainPhrases } from './phrases.js';
 import { readSchool } from './school.js';
+import { readContract } from './contracts.js';
 import { SENDERS, LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER } from './content.js';
 // Municipal switchboards: never the case worker's own number.
 const SWITCHBOARDS = new Set(Object.values(KOMMUNER).map((k) => k.phone.replace(/\D/g, '')));
@@ -400,6 +401,8 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     const ev = school.events.find((x) => x.date && daysBetween(today, new Date(x.date + 'T12:00:00')) >= 0);
     if (ev && !meeting) meeting = { date: new Date(ev.date + 'T12:00:00'), iso: ev.date, time: ev.time?.from || null, event: ev.id };
   }
+  // A contract to check before signing
+  const contract = type.contract ? readContract(text, type.contract) : null;
   // The sender of a school message is the school, even if the message mentions 1177 or the municipality.
   let shownSender = sender ? { id: sender.id, name: sender.name, web: sender.web } : null;
   if (type.id === 'skola') {
@@ -407,6 +410,7 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     const name = nm ? (nm[1] || nm[2]) : /f[öo]rskola|avdelning/i.test(text) ? 'Förskolan' : 'Skolan';
     shownSender = { id: 'skola', name, web: '' };
   }
+  if (type.contract) shownSender = null;
   // An interpreter booked for a visit: "Tolk på arabiska är bokat"
   // Blank templates say "Tolk i språk" or "Tolk på (språk)": a language is not named, so show none.
   const tolkLang = type.actions.includes('attend') ? grab(text.replace(/\s+/g, ' '), /tolk (?:p[åa]|i) \(?([a-zåäö]{2,20})\)? (?:[äa]r|har) bokad?t?/i) : null;
@@ -436,6 +440,7 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     placement,
     bistand,
     school,
+    contract,
     interpreter,
     documents: findDocuments(masked),
     explained: explainPhrases(masked),

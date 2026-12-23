@@ -2,6 +2,9 @@
 // fa, ru and uk wait for review by a native speaker, like the other texts in those languages.
 export default {
   sv: {
+    dayMismatch: 'Veckodagen och datumet i meddelandet stämmer inte överens. Fråga skolan vilken dag som gäller.',
+    rChild: 'Barnets namn', rAwayDate: 'Vilken dag? (tomt = i dag)', rShortTip: 'Kopiera texten och skicka den i skolans app, som mejl eller sms till mentorn eller förskolan.',
+    nsSchool: 'Läs meddelandet och se vad som gäller ditt barn.', nsSchoolTask: (a, b) => `${a} senast ${b}.`, nsSchoolEvent: (a, b, c) => `${a} ${b}${c ? ` · ${c}` : ''}.`, bothGuardians: 'Båda vårdnadshavarna ska svara eller skriva under.', everyDay: (a) => `Varje ${a}`, fromDate: (a) => `från ${a}`, dateInMsg: 'Datumet står i meddelandet', schTodo: 'Att göra', schDates: 'Datum', schBring: 'Barnet ska ha med sig', schBringNote: 'Bocka av när du har packat.', pasteText: 'Klistra in text', pasteTitle: 'Klistra in ett meddelande', pasteNote: 'Kopiera texten från skolans app, ett mejl eller ett sms och klistra in den här.', pasteGo: 'Förklara texten', pastePh: 'Klistra in texten här …',
     callCaseworker: 'Ring din handläggare',
     phHours: 'Telefontid:', phNow: (a) => `Öppet nu, till ${a}.`, phToday: (a) => `Ring i dag från ${a}.`, phTomorrow: (a) => `Nästa gång: i morgon från ${a}.`, phNext: (a, b) => `Nästa gång: ${a} från ${b}.`, encTitle: 'Det finns ett papper till', encText: 'Brevet säger att ett annat papper skickas med. Fotografera det också, så läser appen allt tillsammans.', encTextMore: 'Brevet säger att ett annat papper skickas med. Har du inte lagt till det än, fotografera det också.', foundTitle: 'Det här hittade appen', foundNote: 'Appen vet inte vilken sorts brev det är, men de här uppgifterna finns i det.', fLetter: 'Brevets datum', fDeadline: 'Sista dag', fMeeting: 'Tid för möte', fOther: 'Datum i brevet', fAmount: 'Belopp',
     callSwitch: (n) => `Ring växeln${n ? ` · ${n}` : ''}`, switchNote: 'Din handläggares nummer står oftast högst upp i brevet.',
@@ -51,6 +54,9 @@ export default {
     stepWait: 'Det tar oftast 10–30 sekunder.',
   },
   en: {
+    dayMismatch: 'The weekday and the date in the message do not match. Ask the school which day is right.',
+    rChild: 'Child’s name', rAwayDate: 'Which day? (empty = today)', rShortTip: 'Copy the text and send it in the school app, or by e-mail or text to the mentor or preschool.',
+    nsSchool: 'Read the message and see what applies to your child.', nsSchoolTask: (a, b) => `${a} by ${b}.`, nsSchoolEvent: (a, b, c) => `${a} ${b}${c ? ` · ${c}` : ''}.`, bothGuardians: 'Both guardians must answer or sign.', everyDay: (a) => `Every ${a}`, fromDate: (a) => `from ${a}`, dateInMsg: 'The date is in the message', schTodo: 'To do', schDates: 'Dates', schBring: 'The child should bring', schBringNote: 'Tick off when you have packed.', pasteText: 'Paste text', pasteTitle: 'Paste a message', pasteNote: 'Copy the text from the school app, an e-mail or a text message and paste it here.', pasteGo: 'Explain the text', pastePh: 'Paste the text here …',
     callCaseworker: 'Call your case worker',
     phHours: 'Phone hours:', phNow: (a) => `Open now, until ${a}.`, phToday: (a) => `Call today from ${a}.`, phTomorrow: (a) => `Next time: tomorrow from ${a}.`, phNext: (a, b) => `Next time: ${a} from ${b}.`, encTitle: 'There is another paper', encText: 'The letter says another paper is sent with it. Take a photo of that too, and the app reads everything together.', encTextMore: 'The letter says another paper is sent with it. If you have not added it yet, take a photo of it too.', foundTitle: 'What the app found', foundNote: 'The app does not know what kind of letter this is, but these details are in it.', fLetter: 'Letter date', fDeadline: 'Last day', fMeeting: 'Meeting time', fOther: 'Date in the letter', fAmount: 'Amount',
     callSwitch: (n) => `Call the switchboard${n ? ` · ${n}` : ''}`, switchNote: 'Your case worker’s number is usually at the top of the letter.',
@@ -100,6 +106,9 @@ export default {
     stepWait: 'It usually takes 10–30 seconds.',
   },
   ar: {
+    dayMismatch: 'يوم الأسبوع والتاريخ في الرسالة غير متطابقين. اسأل المدرسة أي يوم هو الصحيح.',
+    rChild: 'اسم الطفل', rAwayDate: 'أي يوم؟ (فارغ = اليوم)', rShortTip: 'انسخ النص وأرسله في تطبيق المدرسة، أو بالبريد الإلكتروني أو برسالة نصية للمعلم المسؤول أو الحضانة.',
+    nsSchool: 'اقرأ الرسالة وانظر ما يخص طفلك.', nsSchoolTask: (a, b) => `${a} قبل ${b}.`, nsSchoolEvent: (a, b, c) => `${a} ${b}${c ? ` · ${c}` : ''}.`, bothGuardians: 'يجب أن يرد أو يوقّع وليّا الأمر كلاهما.', everyDay: (a) => `كل ${a}`, fromDate: (a) => `ابتداءً من ${a}`, dateInMsg: 'التاريخ مكتوب في الرسالة', schTodo: 'ما عليك فعله', schDates: 'التواريخ', schBring: 'ما يجب أن يأخذه الطفل معه', schBringNote: 'ضع علامة عندما تجهّز الشيء.', pasteText: 'الصق نصاً', pasteTitle: 'الصق رسالة', pasteNote: 'انسخ النص من تطبيق المدرسة أو من بريد إلكتروني أو رسالة نصية، والصقه هنا.', pasteGo: 'اشرح النص', pastePh: 'الصق النص هنا …',
     callCaseworker: 'اتصل بالموظف المسؤول عن ملفك',
     phHours: 'مواعيد التليفون:', phNow: (a) => `متاح الآن، حتى ${a}.`, phToday: (a) => `اتصل اليوم ابتداءً من ${a}.`, phTomorrow: (a) => `المرة القادمة: غداً من ${a}.`, phNext: (a, b) => `المرة القادمة: ${a} من ${b}.`, encTitle: 'توجد ورقة أخرى', encText: 'تقول الرسالة إن ورقة أخرى مُرسلة معها. صوّرها أيضاً، والتطبيق يقرأ الكل معاً.', encTextMore: 'تقول الرسالة إن ورقة أخرى مُرسلة معها. إذا لم تضفها بعد، صوّرها أيضاً.', foundTitle: 'ما وجده التطبيق', foundNote: 'التطبيق لا يعرف نوع هذه الرسالة، لكن هذه المعلومات موجودة فيها.', fLetter: 'تاريخ الرسالة', fDeadline: 'آخر موعد', fMeeting: 'موعد المقابلة', fOther: 'تاريخ في الرسالة', fAmount: 'المبلغ',
     callSwitch: (n) => `اتصل بالرقم العام (السنترال)${n ? ` · ${n}` : ''}`, switchNote: 'رقم الموظف المسؤول عن ملفك مكتوب غالباً أعلى الرسالة.',
@@ -149,6 +158,9 @@ export default {
     stepWait: 'غالباً يستغرق ذلك من 10 إلى 30 ثانية.',
   },
   fa: {
+    dayMismatch: 'روز هفته و تاریخ در پیام با هم نمی‌خوانند. از مدرسه بپرسید کدام روز درست است.',
+    rChild: 'نام کودک', rAwayDate: 'کدام روز؟ (خالی = امروز)', rShortTip: 'متن را کپی کنید و در برنامهٔ مدرسه، با ایمیل یا پیامک برای معلم مسئول یا پیش‌دبستانی بفرستید.',
+    nsSchool: 'پیام را بخوانید و ببینید چه چیزی به فرزندتان مربوط است.', nsSchoolTask: (a, b) => `${a} تا ${b}.`, nsSchoolEvent: (a, b, c) => `${a} ${b}${c ? ` · ${c}` : ''}.`, bothGuardians: 'هر دو سرپرست باید پاسخ دهند یا امضا کنند.', everyDay: (a) => `هر ${a}`, fromDate: (a) => `از ${a}`, dateInMsg: 'تاریخ در پیام آمده است', schTodo: 'کارها', schDates: 'تاریخ‌ها', schBring: 'کودک باید همراه داشته باشد', schBringNote: 'وقتی آماده کردید تیک بزنید.', pasteText: 'چسباندن متن', pasteTitle: 'چسباندن یک پیام', pasteNote: 'متن را از برنامهٔ مدرسه، ایمیل یا پیامک کپی کنید و اینجا بچسبانید.', pasteGo: 'توضیح متن', pastePh: 'متن را اینجا بچسبانید …',
     callCaseworker: 'تماس با مسئول پرونده',
     phHours: 'ساعات تماس تلفنی:', phNow: (a) => `الان باز است، تا ${a}.`, phToday: (a) => `امروز از ${a} تماس بگیرید.`, phTomorrow: (a) => `دفعهٔ بعد: فردا از ${a}.`, phNext: (a, b) => `دفعهٔ بعد: ${a} از ${b}.`, encTitle: 'یک برگهٔ دیگر هم هست', encText: 'نامه می‌گوید برگهٔ دیگری همراهش فرستاده شده. از آن هم عکس بگیرید تا برنامه همه را با هم بخواند.', encTextMore: 'نامه می‌گوید برگهٔ دیگری همراهش فرستاده شده. اگر هنوز اضافه نکرده‌اید، از آن هم عکس بگیرید.', foundTitle: 'آنچه برنامه پیدا کرد', foundNote: 'برنامه نوع این نامه را نمی‌داند، اما این اطلاعات در آن هست.', fLetter: 'تاریخ نامه', fDeadline: 'آخرین مهلت', fMeeting: 'وقت ملاقات', fOther: 'تاریخ در نامه', fAmount: 'مبلغ',
     callSwitch: (n) => `تماس با شمارهٔ عمومی (مرکز تلفن)${n ? ` · ${n}` : ''}`, switchNote: 'شمارهٔ مسئول پرونده‌تان معمولاً بالای نامه است.',
@@ -198,6 +210,9 @@ export default {
     stepWait: 'معمولاً ۱۰ تا ۳۰ ثانیه طول می‌کشد.',
   },
   ru: {
+    dayMismatch: 'День недели и дата в сообщении не совпадают. Уточните в школе, какой день верный.',
+    rChild: 'Имя ребёнка', rAwayDate: 'Какой день? (пусто = сегодня)', rShortTip: 'Скопируйте текст и отправьте в школьном приложении, письмом или SMS куратору или в детский сад.',
+    nsSchool: 'Прочитайте сообщение и посмотрите, что касается вашего ребёнка.', nsSchoolTask: (a, b) => `${a} до ${b}.`, nsSchoolEvent: (a, b, c) => `${a} ${b}${c ? ` · ${c}` : ''}.`, bothGuardians: 'Оба родителя должны ответить или подписать.', everyDay: (a) => `Каждую неделю: ${a}`, fromDate: (a) => `с ${a}`, dateInMsg: 'Дата указана в сообщении', schTodo: 'Что сделать', schDates: 'Даты', schBring: 'Ребёнку взять с собой', schBringNote: 'Отмечайте, когда собрали.', pasteText: 'Вставить текст', pasteTitle: 'Вставить сообщение', pasteNote: 'Скопируйте текст из школьного приложения, письма или SMS и вставьте сюда.', pasteGo: 'Объяснить текст', pastePh: 'Вставьте текст сюда …',
     callCaseworker: 'Позвонить своему handläggare',
     phHours: 'Часы звонков:', phNow: (a) => `Сейчас открыто, до ${a}.`, phToday: (a) => `Звоните сегодня с ${a}.`, phTomorrow: (a) => `В следующий раз: завтра с ${a}.`, phNext: (a, b) => `В следующий раз: ${a} с ${b}.`, encTitle: 'Есть ещё один документ', encText: 'В письме сказано, что с ним прислан ещё один документ. Сфотографируйте и его — приложение прочитает всё вместе.', encTextMore: 'В письме сказано, что с ним прислан ещё один документ. Если ещё не добавили, сфотографируйте и его.', foundTitle: 'Что нашло приложение', foundNote: 'Приложение не знает, что это за письмо, но в нём есть эти данные.', fLetter: 'Дата письма', fDeadline: 'Последний день', fMeeting: 'Время встречи', fOther: 'Дата в письме', fAmount: 'Сумма',
     callSwitch: (n) => `Позвонить на коммутатор${n ? ` · ${n}` : ''}`, switchNote: 'Номер вашего handläggare обычно вверху письма.',
@@ -247,6 +262,9 @@ export default {
     stepWait: 'Обычно это занимает 10–30 секунд.',
   },
   uk: {
+    dayMismatch: 'День тижня й дата в повідомленні не збігаються. Уточніть у школі, який день правильний.',
+    rChild: 'Ім’я дитини', rAwayDate: 'Який день? (порожньо = сьогодні)', rShortTip: 'Скопіюйте текст і надішліть у шкільному застосунку, листом або SMS куратору чи в садочок.',
+    nsSchool: 'Прочитайте повідомлення й подивіться, що стосується вашої дитини.', nsSchoolTask: (a, b) => `${a} до ${b}.`, nsSchoolEvent: (a, b, c) => `${a} ${b}${c ? ` · ${c}` : ''}.`, bothGuardians: 'Обидва батьки мають відповісти або підписати.', everyDay: (a) => `Щодня: ${a}`, fromDate: (a) => `з ${a}`, dateInMsg: 'Дата вказана в повідомленні', schTodo: 'Що зробити', schDates: 'Дати', schBring: 'Дитині взяти з собою', schBringNote: 'Позначайте, коли зібрали.', pasteText: 'Вставити текст', pasteTitle: 'Вставити повідомлення', pasteNote: 'Скопіюйте текст зі шкільного застосунку, листа чи SMS і вставте сюди.', pasteGo: 'Пояснити текст', pastePh: 'Вставте текст сюди …',
     callCaseworker: 'Зателефонувати своєму handläggare',
     phHours: 'Години дзвінків:', phNow: (a) => `Зараз відкрито, до ${a}.`, phToday: (a) => `Телефонуйте сьогодні з ${a}.`, phTomorrow: (a) => `Наступного разу: завтра з ${a}.`, phNext: (a, b) => `Наступного разу: ${a} з ${b}.`, encTitle: 'Є ще один документ', encText: 'У листі сказано, що з ним надіслано ще один документ. Сфотографуйте і його — застосунок прочитає все разом.', encTextMore: 'У листі сказано, що з ним надіслано ще один документ. Якщо ще не додали, сфотографуйте і його.', foundTitle: 'Що знайшов застосунок', foundNote: 'Застосунок не знає, що це за лист, але в ньому є ці дані.', fLetter: 'Дата листа', fDeadline: 'Останній день', fMeeting: 'Час зустрічі', fOther: 'Дата в листі', fAmount: 'Сума',
     callSwitch: (n) => `Зателефонувати на комутатор${n ? ` · ${n}` : ''}`, switchNote: 'Номер вашого handläggare зазвичай угорі листа.',

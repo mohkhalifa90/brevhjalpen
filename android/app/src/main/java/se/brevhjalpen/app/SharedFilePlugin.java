@@ -36,7 +36,7 @@ public class SharedFilePlugin extends Plugin {
         if (pending != null) notifyListeners("sharedFile", new JSObject(), true);
     }
 
-    /** Returns the shared file once ({ name, mime, data: base64 }), or an empty object. */
+    /** Returns the shared file once ({ name, mime, data: base64 }) or shared text ({ text }), or an empty object. */
     @PluginMethod
     public void take(PluginCall call) {
         JSObject out = pending != null ? pending : new JSObject();
@@ -50,6 +50,16 @@ public class SharedFilePlugin extends Plugin {
         String action = intent.getAction();
         Uri uri = null;
         if (Intent.ACTION_SEND.equals(action)) uri = intent.getParcelableExtra(Intent.EXTRA_STREAM);
+        // Text shared from a school app, an e-mail or a text message.
+        if (uri == null && Intent.ACTION_SEND.equals(action) && intent.getStringExtra(Intent.EXTRA_TEXT) != null) {
+            String text = intent.getStringExtra(Intent.EXTRA_TEXT);
+            if (text.length() > 200000) text = text.substring(0, 200000);
+            JSObject t = new JSObject();
+            t.put("text", text);
+            pending = t;
+            getActivity().setIntent(new Intent(Intent.ACTION_MAIN));
+            return;
+        }
         else if (Intent.ACTION_VIEW.equals(action)) uri = intent.getData();
         if (uri == null) return;
         try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {

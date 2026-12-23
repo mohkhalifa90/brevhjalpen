@@ -1,6 +1,7 @@
 // Brevhjälpen – on-device letter analysis.
 // Pure functions, no network, no storage. Runs in the browser and in Node (tests).
 import { explainPhrases } from './phrases.js';
+import { readSchool } from './school.js';
 import { SENDERS, LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER } from './content.js';
 // Municipal switchboards: never the case worker's own number.
 const SWITCHBOARDS = new Set(Object.values(KOMMUNER).map((k) => k.phone.replace(/\D/g, '')));
@@ -390,6 +391,22 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
       if (sanction) bistand.deductionDays = +sanction[1];
     }
   }
+  // School, preschool, fritids: tasks, dates and things to bring, read from the message.
+  let school = null;
+  if (type.id === 'skola') {
+    school = readSchool(text, letterDate || today);
+    const firstTask = school.tasks.find((x) => x.deadline && daysBetween(today, new Date(x.deadline + 'T12:00:00')) >= 0);
+    if (firstTask && !deadline) { const d = new Date(firstTask.deadline + 'T12:00:00'); deadline = { date: d, iso: firstTask.deadline, estimated: false, source: firstTask.quote }; }
+    const ev = school.events.find((x) => x.date && daysBetween(today, new Date(x.date + 'T12:00:00')) >= 0);
+    if (ev && !meeting) meeting = { date: new Date(ev.date + 'T12:00:00'), iso: ev.date, time: ev.time?.from || null, event: ev.id };
+  }
+  // The sender of a school message is the school, even if the message mentions 1177 or the municipality.
+  let shownSender = sender ? { id: sender.id, name: sender.name, web: sender.web } : null;
+  if (type.id === 'skola') {
+    const nm = text.match(/\b([A-ZÅÄÖ][a-zåäö]+(?:skolan|f[öo]rskolan|fritids))\b|\b([A-ZÅÄÖ][a-zåäö]+ (?:f[öo]rskola|skola|fritidshem))\b/);
+    const name = nm ? (nm[1] || nm[2]) : /f[öo]rskola|avdelning/i.test(text) ? 'Förskolan' : 'Skolan';
+    shownSender = { id: 'skola', name, web: '' };
+  }
   // An interpreter booked for a visit: "Tolk på arabiska är bokat"
   // Blank templates say "Tolk i språk" or "Tolk på (språk)": a language is not named, so show none.
   const tolkLang = type.actions.includes('attend') ? grab(text.replace(/\s+/g, ' '), /tolk (?:p[åa]|i) \(?([a-zåäö]{2,20})\)? (?:[äa]r|har) bokad?t?/i) : null;
@@ -404,7 +421,7 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
 
   return {
     text: masked,
-    sender: sender ? { id: sender.id, name: sender.name, web: sender.web } : null,
+    sender: shownSender,
     type, confidence, action,
     deadline, meeting, letterDate: letterDate ? toISO(letterDate) : null,
     amount: amount ? { value: amount.value, raw: amount.raw, context: amount.context } : null,
@@ -418,6 +435,7 @@ export function analyze(rawText, { today = new Date(), typeId = null } = {}) {
     clinic,
     placement,
     bistand,
+    school,
     interpreter,
     documents: findDocuments(masked),
     explained: explainPhrases(masked),

@@ -367,3 +367,52 @@ test('Kallelse: enclosed kompletteringsbrev, case worker number, clean sender na
   assert.ok(top.top && top.number === '016-710 22 33');
   assert.ok(r.keyPoints.phones.find((p) => p.number === '016-710 10 00').switchboard);
 });
+
+// ---------- school messages (constructed examples in the style of real school messages) ----------
+const BASE = new Date('2027-01-20T12:00:00'); // a Wednesday
+test('School: trip with things to bring and a reply deadline', () => {
+  const r = analyze(fx('skola_utflykt.txt'), { today: BASE });
+  assert.equal(r.type.id, 'skola');
+  assert.deepEqual(r.school.events.map((e) => [e.id, e.date, e.time?.from]), [['trip', '2027-03-12', '08:30']]);
+  assert.deepEqual(r.school.tasks.map((x) => [x.id, x.deadline]), [['reply', '2027-03-10']]);
+  assert.deepEqual(r.school.bring, ['matsack', 'vatten', 'regn', 'varmt', 'sittunderlag']);
+  assert.equal(r.deadline.iso, '2027-03-10');
+});
+test('School: consent signed by both guardians, vaccination in week 8', () => {
+  const r = analyze(fx('skola_samtycke_vaccin.txt'), { today: BASE });
+  const sign = r.school.tasks.find((x) => x.id === 'sign');
+  assert.equal(sign.deadline, '2027-02-05');
+  assert.ok(sign.both);
+  assert.equal(r.school.events[0].date, '2027-02-22');
+  assert.ok(r.school.bring.includes('lapp'));
+});
+test('School: closed day, holiday week, sign-up for fritids', () => {
+  const r = analyze(fx('skola_studiedag.txt'), { today: BASE });
+  assert.equal(r.sender.name, 'Skiljeboskolan');
+  assert.deepEqual(r.school.events.map((e) => [e.id, e.date]), [['lov', '2027-03-01'], ['closed', '2027-03-15']]);
+  assert.equal(r.school.tasks[0].deadline, '2027-03-06');
+});
+test('School: meeting booked in a later sentence; every Thursday from week 10; preschool lice', () => {
+  const u = analyze(fx('skola_utvecklingssamtal.txt'), { today: BASE });
+  assert.equal(u.school.events[0].date, '2027-10-11');
+  assert.equal(u.school.tasks[0].deadline, '2027-10-02');
+  const s = analyze(fx('skola_simning.txt'), { today: BASE });
+  assert.deepEqual([s.school.events[0].date, s.school.events[0].every], ['2027-03-11', 4]);
+  assert.deepEqual(s.school.bring, ['handduk', 'bad']);
+  const f = analyze(fx('forskola_loss.txt'), { today: BASE });
+  assert.equal(f.sender.name, 'Förskolan');
+  assert.ok(f.school.tasks.some((x) => x.id === 'check'));
+  assert.ok(!f.school.tasks.some((x) => x.id === 'reply'), '"Om du hittar löss … meddela" is conditional');
+});
+test('School: a weekday that does not match the date is flagged', async () => {
+  const { readSchool } = await import('../www/js/school.js');
+  const r = readSchool('Fredag 13/3 är det utflykt. Ta med matsäck.', BASE);
+  assert.equal(r.events[0].mismatch, 'fredag');
+});
+test('School replies are short messages without personnummer', async () => {
+  const { repliesFor, buildLetter } = await import('../www/js/replies.js');
+  const r = analyze(fx('skola_foraldramote.txt'), { today: BASE });
+  const rep = repliesFor(r).find((x) => x.id === 'sk_meeting');
+  const txt = buildLetter(rep, r, { wish: 'come', opts: ['interp'], child: 'Omar', name: 'Mohammed' }, {}, 'ar');
+  assert.equal(txt, 'Hej!\n\nJag kommer på föräldramötet. Jag är vårdnadshavare till Omar.\nJag behöver tolk på arabiska.\n\nMed vänlig hälsning\nMohammed');
+});

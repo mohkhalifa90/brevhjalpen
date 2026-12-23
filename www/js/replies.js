@@ -202,12 +202,82 @@ export const REPLIES = [
       };
     },
   },
+  // ---------- short messages to school, preschool or fritids ----------
+  {
+    id: 'sk_absent', icon: 'help', short: true,
+    applies: (r) => r.type.id === 'skola',
+    label: () => L6('Meddela frånvaro', 'Report that your child is away', 'أبلغ عن غياب طفلك', 'اطلاع غیبت فرزند', 'Сообщить об отсутствии', 'Повідомити про відсутність'),
+    desc: L6('Om barnet är sjukt eller inte kan komma. Använd skolans app om den har en knapp för frånvaro.', 'If the child is ill or cannot come. Use the school app if it has an absence button.', 'إذا كان الطفل مريضاً أو لا يستطيع الحضور. استخدم تطبيق المدرسة إن كان فيه زر للغياب.', 'اگر کودک بیمار است یا نمی‌تواند بیاید. اگر برنامهٔ مدرسه دکمهٔ غیبت دارد از آن استفاده کنید.', 'Если ребёнок болен или не может прийти. Если в школьном приложении есть кнопка отсутствия, используйте её.', 'Якщо дитина хвора або не може прийти. Якщо в шкільному застосунку є кнопка відсутності, скористайтеся нею.'),
+    fields: ['child', 'newDate'],
+    wishes: [
+      { id: 'ill', sv: 'är sjuk', t: L6('Barnet är sjukt', 'The child is ill', 'الطفل مريض', 'کودک بیمار است', 'Ребёнок болен', 'Дитина хвора') },
+      { id: 'doctor', sv: 'har en tid hos läkare eller tandläkare', t: L6('Läkare eller tandläkare', 'Doctor or dentist', 'موعد عند الطبيب أو طبيب الأسنان', 'وقت دکتر یا دندان‌پزشک', 'Врач или стоматолог', 'Лікар або стоматолог') },
+      { id: 'family', sv: 'är ledig av familjeskäl', t: L6('Familjeskäl', 'Family reasons', 'ظروف عائلية', 'دلایل خانوادگی', 'Семейные обстоятельства', 'Сімейні обставини') },
+    ],
+    defaultWish: () => 'ill',
+    options: [],
+    build(r, f) {
+      const w = this.wishes.find((x) => x.id === f.wish) || this.wishes[0];
+      const when = f.newDate ? `den ${f.newDateSv}` : 'i dag';
+      return { body: [`${f.child || '[barnets namn]'} ${w.sv} och kommer inte ${when}.`, ...(f.free ? ['', f.free.trim()] : [])] };
+    },
+  },
+  {
+    id: 'sk_consent', icon: 'appeal', short: true,
+    applies: (r) => r.type.id === 'skola' && (r.school?.tasks.some((x) => ['sign', 'reply'].includes(x.id)) || r.school?.events.some((x) => ['trip', 'photo', 'vaccin'].includes(x.id))),
+    label: () => L6('Svara ja eller nej', 'Answer yes or no', 'ردّ بنعم أو لا', 'پاسخ بله یا نه', 'Ответить да или нет', 'Відповісти так чи ні'),
+    desc: L6('Till exempel om barnet får följa med på utflykten eller fotograferas.', 'For example whether the child may join the trip or be photographed.', 'مثلاً هل يُسمح للطفل بالذهاب في الرحلة أو بتصويره.', 'مثلاً آیا کودک می‌تواند به گردش برود یا از او عکس گرفته شود.', 'Например, может ли ребёнок поехать на экскурсию или фотографироваться.', 'Наприклад, чи може дитина поїхати на екскурсію або фотографуватися.'),
+    fields: ['child'],
+    wishes: [
+      { id: 'yes', sv: 'ja', t: L6('Ja, det går bra', 'Yes, that is fine', 'نعم، موافق', 'بله، اشکالی ندارد', 'Да, хорошо', 'Так, добре') },
+      { id: 'no', sv: 'nej', t: L6('Nej', 'No', 'لا', 'نه', 'Нет', 'Ні') },
+    ],
+    defaultWish: () => 'yes',
+    options: [
+      { id: 'allergy', sv: 'Mitt barn har allergi. Jag berättar mer om ni hör av er.', t: L6('Mitt barn har allergi', 'My child has an allergy', 'طفلي عنده حساسية', 'فرزندم آلرژی دارد', 'У ребёнка аллергия', 'У дитини алергія') },
+      { id: 'call', sv: 'Ring mig gärna om ni har frågor.', t: L6('Ring mig om ni har frågor', 'Call me if you have questions', 'اتصلوا بي إن كانت لديكم أسئلة', 'اگر سؤالی دارید به من زنگ بزنید', 'Позвоните, если есть вопросы', 'Зателефонуйте, якщо є питання') },
+    ],
+    build(r, f, o) {
+      const what = { trip: 'utflykten', photo: 'fotograferingen', vaccin: 'vaccinationen' }[r.school?.events.find((x) => ['trip', 'photo', 'vaccin'].includes(x.id))?.id] || 'det ni frågar om';
+      const yes = f.wish !== 'no';
+      return { body: [yes ? `${f.child || '[barnets namn]'} får gärna vara med på ${what}.` : `${f.child || '[barnets namn]'} kommer inte att vara med på ${what}.`, ...o.reasons, ...(f.free ? ['', f.free.trim()] : [])] };
+    },
+  },
+  {
+    id: 'sk_meeting', icon: 'cal', short: true,
+    applies: (r) => r.type.id === 'skola' && r.school?.events.some((x) => ['parents', 'talk'].includes(x.id)),
+    label: () => L6('Svara om mötet', 'Answer about the meeting', 'ردّ بخصوص الاجتماع', 'پاسخ دربارهٔ جلسه', 'Ответить о встрече', 'Відповісти щодо зустрічі'),
+    desc: L6('Säg om du kommer, och be om tolk om du behöver.', 'Say whether you will come, and ask for an interpreter if you need one.', 'قل إن كنت ستحضر، واطلب مترجماً إن احتجت.', 'بگویید می‌آیید یا نه و اگر لازم است مترجم بخواهید.', 'Скажите, придёте ли вы, и попросите переводчика, если нужно.', 'Скажіть, чи прийдете, і попросіть перекладача, якщо потрібно.'),
+    fields: ['child'],
+    wishes: [
+      { id: 'come', sv: 'come', t: L6('Jag kommer', 'I will come', 'سأحضر', 'می‌آیم', 'Я приду', 'Я прийду') },
+      { id: 'cant', sv: 'cant', t: L6('Jag kan inte komma', 'I cannot come', 'لا أستطيع الحضور', 'نمی‌توانم بیایم', 'Я не смогу прийти', 'Я не зможу прийти') },
+    ],
+    defaultWish: () => 'come',
+    options: [
+      { id: 'interp', sv: 'Jag behöver tolk på {lang}.', t: L6('Jag behöver tolk', 'I need an interpreter', 'أحتاج مترجماً', 'مترجم لازم دارم', 'Мне нужен переводчик', 'Мені потрібен перекладач'), on: true },
+      { id: 'other', sv: 'Kan vi hitta en annan tid?', t: L6('Be om en annan tid', 'Ask for another time', 'اطلب موعداً آخر', 'وقت دیگری بخواهید', 'Попросить другое время', 'Попросити інший час') },
+    ],
+    build(r, f, o) {
+      const talk = r.school?.events.some((x) => x.id === 'talk') && !r.school?.events.some((x) => x.id === 'parents');
+      const what = talk ? 'utvecklingssamtalet' : 'föräldramötet';
+      const first = f.wish === 'cant' ? `Jag kan tyvärr inte komma på ${what}.` : `Jag kommer på ${what}.`;
+      return { body: [`${first}${f.child ? ` Jag är vårdnadshavare till ${f.child}.` : ''}`, ...o.reasons, ...(f.free ? ['', f.free.trim()] : [])] };
+    },
+  },
 ];
 
 export const repliesFor = (r) => (r && r.type ? REPLIES.filter((x) => x.applies(r)) : []);
 
 /** The whole letter in Swedish. f: the form, o: facts from the letter (dates already formatted). */
 export function buildLetter(rep, r, f, facts, lang) {
+  if (rep.short) {
+    // A short message for the school app, e-mail or text: no letterhead, no personnummer.
+    const chosen = (rep.options || []).filter((x) => f.opts?.includes(x.id)).map((x) => x.sv.replace('{lang}', LANG_SV[lang] || 'svenska'));
+    const sv = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' }) : '');
+    const { body } = rep.build(r, { ...f, newDateSv: sv(f.newDate) }, { reasons: chosen });
+    return ['Hej!', '', ...body, '', 'Med vänlig hälsning', f.name || '[Ditt namn]', ...(f.phone ? [f.phone] : [])].join('\n').replace(/\n{3,}/g, '\n\n');
+  }
   const chosen = (rep.options || []).filter((x) => f.opts?.includes(x.id));
   const fill = (s) => s.replace('{lang}', LANG_SV[lang] || 'svenska');
   const o = { ...facts, reasons: chosen.map((x) => fill(x.sv)), reasonsRaw: chosen.map((x) => fill(x.sv)) };

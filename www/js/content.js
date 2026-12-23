@@ -260,6 +260,31 @@ export const LETTER_TYPES = [
       tip: 'The letter may ask you not to wear perfume and to come without children if possible.' },
   },
   {
+    // Messages from school, preschool and fritids (school apps, e-mail or paper). What to do is read
+    // from the message itself (school.js): tasks, dates, things to bring.
+    id: 'skola', sender: null, actions: ['read'],
+    match: [[/v[åa]rdnadshavare|f[öo]r[äa]ldrar\b|hej alla f[öo]r[äa]ldrar|k[äa]ra f[öo]r[äa]ldrar/i, 2], [/\b(f[öo]rskolan|skolan|fritids|klassen|eleverna|avdelning(?:en)? [A-ZÅÄÖ]|mentor|klassl[äa]rare|pedagog(?:erna)?|rektor|skolsk[öo]terska|elevh[äa]lsan|[åa]rskurs \d|[åa]k \d)/i, 2],
+      [/utflykt|friluftsdag|studiedag|planeringsdag|lovdag|f[öo]r[äa]ldram[öo]te|utvecklingssamtal|skolfoto|fotografering|avslutning|simundervisning|simskola|mats[äa]ck|idrottskl[äa]der|gympakl[äa]der|ombyteskl[äa]der|huvudl[öo]ss|sportlov|h[öo]stlov|p[åa]sklov|ledighetsans[öo]kan|nationella prov|samtyckesblankett/i, 4]],
+    sv: { title: 'Meddelande från skolan eller förskolan', what: 'Skolan, förskolan eller fritids informerar om något som rör ditt barn. Appen har plockat ut vad du ska göra, viktiga datum och vad barnet ska ha med sig.',
+      todo: ['Gå igenom listan "Att göra" och svara eller skriv under före sista dagen.', 'Lägg in datumen i kalendern.', 'Packa det barnet ska ha med sig kvällen innan.'],
+      tip: 'Förstår du inte något? Fråga mentorn eller läraren. Du har rätt att be om tolk vid möten och samtal.' },
+    en: { title: 'Message from school or preschool', what: 'The school, preschool or fritids is telling you about something that concerns your child. The app has picked out what you need to do, important dates and what the child should bring.',
+      todo: ['Go through the "To do" list and answer or sign before the last day.', 'Put the dates in your calendar.', 'Pack what the child needs the evening before.'],
+      tip: 'Don’t understand something? Ask the mentor or teacher. You can ask for an interpreter at meetings.' },
+    ar: { title: 'رسالة من المدرسة أو الحضانة', what: 'المدرسة أو الحضانة أو fritids تخبرك بشيء يخص طفلك. استخرج التطبيق ما يجب عليك فعله، والتواريخ المهمة، وما يجب أن يأخذه الطفل معه.',
+      todo: ['راجع قائمة «ما عليك فعله» وردّ أو وقّع قبل آخر موعد.', 'أضف التواريخ إلى التقويم.', 'جهّز ما يحتاجه الطفل في المساء السابق.'],
+      tip: 'لم تفهم شيئاً؟ اسأل المعلم المسؤول (mentor). يمكنك طلب مترجم في الاجتماعات واللقاءات.' },
+    fa: { title: 'پیام از مدرسه یا پیش‌دبستانی', what: 'مدرسه، پیش‌دبستانی یا fritids دربارهٔ موضوعی مربوط به فرزندتان اطلاع می‌دهد. برنامه کارهایی که باید بکنید، تاریخ‌های مهم و وسایلی که کودک باید همراه داشته باشد را جدا کرده است.',
+      todo: ['فهرست «کارها» را مرور کنید و قبل از آخرین روز پاسخ دهید یا امضا کنید.', 'تاریخ‌ها را در تقویم بگذارید.', 'وسایل کودک را شب قبل آماده کنید.'],
+      tip: 'چیزی را نفهمیدید؟ از معلم مسئول (mentor) بپرسید. می‌توانید در جلسه‌ها مترجم بخواهید.' },
+    ru: { title: 'Сообщение из школы или детского сада', what: 'Школа, детский сад или fritids сообщает о чём-то, что касается вашего ребёнка. Приложение выделило, что нужно сделать, важные даты и что ребёнку взять с собой.',
+      todo: ['Просмотрите список «Что сделать» и ответьте или подпишите до срока.', 'Внесите даты в календарь.', 'Соберите вещи ребёнка накануне вечером.'],
+      tip: 'Что-то непонятно? Спросите куратора (mentor) или учителя. На встречах можно попросить переводчика.' },
+    uk: { title: 'Повідомлення зі школи або садочка', what: 'Школа, садочок або fritids повідомляє про щось, що стосується вашої дитини. Застосунок виділив, що потрібно зробити, важливі дати й що дитині взяти з собою.',
+      todo: ['Перегляньте список «Що зробити» й дайте відповідь або підпишіть до терміну.', 'Внесіть дати в календар.', 'Зберіть речі дитини напередодні ввечері.'],
+      tip: 'Щось незрозуміло? Запитайте куратора (mentor) або вчителя. На зустрічах можна попросити перекладача.' },
+  },
+  {
     // The application form itself: explained part by part.
     id: 'kommun_ansokan', sender: 'kommun', actions: ['submit'],
     match: [[/ans[öo]kan om ekonomiskt bist[åa]nd/i, 5], [/meds[öo]kande/i, 4], [/namnteckning|personuppgifter|ankomstst[äa]mpel/i, 3]],

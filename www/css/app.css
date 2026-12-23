@@ -395,3 +395,17 @@ bdi{white-space:nowrap}
 .card.enclose{display:flex;gap:12px;align-items:flex-start;border:2px dashed var(--brand)}
 .card.enclose > svg{width:26px;height:26px;flex:none;color:var(--brand);margin-top:2px}
 .card.enclose h2{margin:0 0 4px}
+
+/* school messages */
+.schlist,.bringlist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}
+.sch{display:flex;gap:10px;align-items:flex-start;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.sch:last-child{border-bottom:0;padding-bottom:0}
+.sch-ic{flex:none;width:32px;height:32px;border-radius:10px;display:grid;place-items:center;background:var(--brand-soft);color:var(--brand)}
+.sch > div{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.sch-when{color:var(--muted);font-size:.9rem}
+.sch-note{font-size:.88rem;font-weight:600;color:var(--warn,#a45a00)}
+.sch-act{font-size:.92rem;line-height:1.45}
+.sch .btn{align-self:flex-start;margin-top:4px}
+.pastelink{display:inline-flex;gap:8px;align-items:center;margin-top:12px;font-weight:600;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.pastelink svg{width:18px;height:18px}
+.letterout.short{min-height:200px}

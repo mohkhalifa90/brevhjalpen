@@ -5,6 +5,7 @@ import { LETTER_TYPES, UNKNOWN_TYPE, GLOSSARY, KOMMUNER, SENDERS, BREVKOD_TYPES,
 import { SAMPLES } from './samples.js';
 import { phraseById } from './phrases.js';
 import { repliesFor, buildLetter, REPLIES } from './replies.js';
+import { ITEMS, EVENTS, TASKS } from './school.js';
 
 const VERSION = '0.7.0';
 const $ = (s, el = document) => el.querySelector(s);
@@ -188,6 +189,7 @@ function home() {
         <button class="btn primary grow big" id="btnCam" type="button">${ICON.camera}${t('takePhoto')}</button>
         <button class="btn light grow" id="btnFile" type="button">${ICON.image}${t('pickImagesPdf')}</button>
       </div>
+      <a class="pastelink" href="#/text">${ICON.copy}${t('pasteText')}</a>
       <ul class="phototips" aria-label="${esc(t('tips'))}">
         <li>${ic('sun', 22)}<span>${t('tipLight')}</span></li>
         <li>${ic('table', 22)}<span>${t('tipFlat')}</span></li>
@@ -217,6 +219,18 @@ function home() {
 
 // The camera or the gallery; "append" adds the photo as another page of the current letter.
 let pickMode = 'new';
+function pasteView() {
+  view(`<div style="display:contents">
+    <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
+    <section class="card"><h2 tabindex="-1" id="pT">${t('pasteTitle')}</h2><p class="small muted" style="margin:-4px 0 10px">${t('pasteNote')}</p>
+      <textarea class="edit" id="pasteT" rows="10" lang="sv" dir="ltr" placeholder="${esc(t('pastePh'))}"></textarea>
+      <div class="actions"><button class="btn solid" type="button" id="pasteGo">${ICON.check}${t('pasteGo')}</button></div>
+      <p class="lock">${ICON.lock}${t('privacyLine')}</p></section></div>`, '');
+  $('#backBtn').onclick = () => { location.hash = '#/'; };
+  $('#pasteGo').onclick = () => { const v = $('#pasteT').value.trim(); if (v.length > 10) showResult(v, { pasted: true }); else $('#pasteT').focus(); };
+  $('#pT').focus({ preventScroll: true });
+}
+
 function openPicker(kind, mode = 'new') { pickMode = mode; $(kind === 'cam' ? '#camInput' : '#fileInput').click(); }
 for (const id of ['#camInput', '#fileInput']) {
   // Several photos can be chosen at once: they are read one after the other as pages of the same letter.
@@ -354,9 +368,9 @@ function officialHtml(typeId) {
 function typeById(id) { return LETTER_TYPES.find((x) => x.id === id) || UNKNOWN_TYPE; }
 function relText(n) { return n < 0 ? t('daysAgo', -n) : n === 0 ? t('today') : n === 1 ? t('tomorrow') : t('inDays', n); }
 
-function showResult(text, { pages = 1, sample = false, typeId = null } = {}) {
+function showResult(text, { pages = 1, sample = false, typeId = null, pasted = false } = {}) {
   const result = analyze(text, { typeId });
-  current = { result, text: result.text, savedId: null, pages, sample, typeId }; // keep only the masked text (personnummer hidden)
+  current = { result, text: result.text, savedId: null, pages, sample, typeId, pasted }; // keep only the masked text (personnummer hidden)
   if (location.hash !== '#/resultat') history.pushState(null, '', '#/resultat');
   renderResult();
 }
@@ -407,7 +421,8 @@ function phoneBtn(phone) {
 // The phone number to call about this letter: the clinic, a number in the letter, or the municipality.
 function phoneFor(r) {
   if (r.clinic?.phone) return { number: r.clinic.phone, name: r.clinic.name };
-  const ps = r.keyPoints?.phones || [];
+  // 1177 and 112 are services, not the sender's own number.
+  const ps = (r.keyPoints?.phones || []).filter((x) => x.number.replace(/\D/g, '').length >= 6);
   const p = ps.find((x) => !x.switchboard);
   if (p && p.top && /handl[äa]ggare|socialsekreterare/i.test(r.text)) return { number: p.number, caseworker: true };
   if (p) return { number: p.number, name: r.sender?.name };
@@ -421,6 +436,12 @@ function phoneFor(r) {
 // One sentence for the most important thing to do, built from the letter type and the dates found.
 function nextStepText(r, tt, key) {
   if (r.type === UNKNOWN_TYPE) return t('nsUnknown');
+  if (r.school) {
+    const nx = r.school.next;
+    if (!nx) return r.school.tasks.length ? schoolLabel(TASKS, r.school.tasks[0].id) : t('nsSchool');
+    if (nx.deadline) return t('nsSchoolTask', schoolLabel(TASKS, nx.id), fmtShort(nx.deadline));
+    return t('nsSchoolEvent', schoolLabel(EVENTS, nx.id), fmtShort(nx.date), nx.time?.from || null);
+  }
   if (r.type.sections) return t('nsForm');
   const a = r.type.actions;
   const d = key ? fmtShort(key.iso) : null;
@@ -433,6 +454,29 @@ function nextStepText(r, tt, key) {
 }
 
 const fold = (id, title, body, open = false, extra = '') => `<details class="card fold" id="${id}" ${open ? 'open' : ''}><summary><h2>${title}${extra}</h2>${ICON.chev}</summary>${body}</details>`;
+
+// ---------- school, preschool, fritids ----------
+const schoolLabel = (list, id) => { const x = list.find((y) => y.id === id); return x ? x.t[L()] || x.t.en : id; };
+function schoolCard(r) {
+  const sc = r.school;
+  if (!sc) return '';
+  const quote = (q) => q ? `<details class="sw" lang="sv" dir="ltr"><summary>${t('inLetter')}</summary><p style="margin:0">«${esc(q)}»</p></details>` : '';
+  const tasks = sc.tasks.map((x) => `<li class="sch"><span class="sch-ic">${ic('check')}</span><div><b data-say>${esc(schoolLabel(TASKS, x.id))}</b>
+      ${x.deadline ? `<span class="sch-when">${t('lastDay')}: ${esc(fmtShort(x.deadline))} · ${esc(relText(daysTo(x.deadline)))}</span>` : ''}
+      ${x.both ? `<span class="sch-note">${t('bothGuardians')}</span>` : ''}${x.mismatch ? `<span class="sch-note">${esc(t('dayMismatch'))}</span>` : ''}${quote(x.quote)}</div></li>`).join('');
+  const events = sc.events.map((x, i) => {
+    const ev = EVENTS.find((y) => y.id === x.id);
+    const when = x.date ? `${x.every != null ? `${esc(t('everyDay', dayName(x.every)))} · ${esc(t('fromDate', fmtShort(x.date)))}` : esc(fmtDate(x.date))}${x.time ? ` · ${t('at')} <bdi class="num" dir="ltr">${esc(x.time.from)}${x.time.to ? '–' + esc(x.time.to) : ''}</bdi>` : ''}` : esc(t('dateInMsg'));
+    return `<li class="sch"><span class="sch-ic">${ic('cal')}</span><div><b data-say>${esc(ev.t[L()] || ev.t.en)}</b><span class="sch-when">${when}</span>
+      ${x.mismatch ? `<span class="sch-note">${esc(t('dayMismatch'))}</span>` : ''}
+      <span class="sch-act" data-say>${esc(ev.act[L()] || ev.act.en)}</span>
+      ${x.date ? `<button class="btn ghost sm" type="button" data-evcal="${i}">${ICON.cal}${t('calendar')}</button>` : ''}${quote(x.quote)}</div></li>`;
+  }).join('');
+  const bring = sc.bring.map((id) => { const it = ITEMS.find((y) => y.id === id); return `<li><label class="rchk"><input type="checkbox"><span>${esc(it.t[L()] || it.t.en)}</span></label></li>`; }).join('');
+  return `${tasks ? `<section class="card"><h2>${t('schTodo')}</h2><ul class="schlist">${tasks}</ul></section>` : ''}
+    ${events ? `<section class="card"><h2>${t('schDates')}</h2><ul class="schlist">${events}</ul></section>` : ''}
+    ${bring ? `<section class="card"><h2>${t('schBring')}</h2><p class="small muted" style="margin:-4px 0 10px">${t('schBringNote')}</p><ul class="bringlist">${bring}</ul></section>` : ''}`;
+}
 
 // ---------- phone hours: when you can reach your case worker ----------
 const dayName = (d, style = 'long') => new Date(2023, 0, 1 + d).toLocaleDateString(intlLocale(), { weekday: style }); // 2023-01-01 is a Sunday
@@ -504,7 +548,7 @@ function replyView(id) {
   if (!r || !rep || !rep.applies(r)) return home();
   if (!replyForm || replyForm.id !== id || replyForm.letter !== current) {
     replyForm = { id, letter: current, to: r.sender?.name || '', caseNo: r.caseNumber || '', wish: rep.defaultWish ? rep.defaultWish(r) : null,
-      opts: (rep.options || []).filter((o) => o.on).map((o) => o.id), attach: false, free: '', newDate: '', perMonth: '', startDate: '', name: '', pnr: '', address: '', phone: '' };
+      opts: (rep.options || []).filter((o) => o.on).map((o) => o.id), attach: false, free: '', newDate: '', perMonth: '', startDate: '', child: '', name: '', pnr: '', address: '', phone: '' };
   }
   const f = replyForm;
   const svDate = (iso) => (iso ? new Date(iso + 'T12:00:00').toLocaleDateString('sv-SE', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
@@ -522,11 +566,11 @@ function replyView(id) {
     <button class="back" type="button" id="backBtn">${ICON.back}${t('back')}</button>
     <section class="res-head"><span class="chip">${t('writeReply')}</span><h2 tabindex="-1" id="rpT">${rt(label[L()] || label.en)}</h2><p class="muted" style="margin:0">${rt(rep.desc[L()] || rep.desc.en)}</p></section>
     <section class="card rform">
-      ${field('to', t('rTo'))}
-      ${field('caseNo', t('rCase'), 'text', 'dir="ltr"')}
+      ${rep.short ? '' : `${field('to', t('rTo'))}${field('caseNo', t('rCase'), 'text', 'dir="ltr"')}`}
+      ${(rep.fields || []).includes('child') ? field('child', t('rChild'), 'text', 'dir="ltr" autocomplete="off"') : ''}
       ${rep.wishes ? `<fieldset class="rset"><legend>${t('rWish')}</legend>${rep.wishes.map((w) => `<label class="rchk"><input type="radio" name="wish" value="${w.id}" ${f.wish === w.id ? 'checked' : ''}><span>${esc(w.t[L()] || w.t.en)}</span></label>`).join('')}</fieldset>` : ''}
       ${opts.length ? `<fieldset class="rset"><legend>${t('rReasons')}</legend>${opts.map((o) => `<label class="rchk"><input type="checkbox" data-opt="${o.id}" ${f.opts.includes(o.id) ? 'checked' : ''}><span>${esc(o.t[L()] || o.t.en)}${L() !== 'sv' ? `<small lang="sv" dir="ltr">${esc(o.sv.replace('{lang}', '…'))}</small>` : ''}</span></label>`).join('')}</fieldset>` : ''}
-      ${(rep.fields || []).includes('newDate') ? field('newDate', t('rNewDate'), 'date') : ''}
+      ${(rep.fields || []).includes('newDate') ? field('newDate', rep.short ? t('rAwayDate') : t('rNewDate'), 'date') : ''}
       ${(rep.fields || []).includes('perMonth') ? field('perMonth', t('rPerMonth'), 'number', 'inputmode="numeric" min="0"') : ''}
       ${(rep.fields || []).includes('startDate') ? field('startDate', t('rStart'), 'date') : ''}
       ${id === 'appeal' ? `<label class="rchk"><input type="checkbox" data-f="attach" ${f.attach ? 'checked' : ''}><span>${t('rAttach')}</span></label>` : ''}
@@ -534,14 +578,14 @@ function replyView(id) {
     </section>
     <section class="card rform"><h2>${t('rYou')}</h2><p class="small muted rnote">${ICON.lock}<span>${t('rYouNote')}</span></p>
       ${field('name', t('rName'), 'text', 'autocomplete="name" dir="ltr"')}
-      ${field('pnr', t('rPnr'), 'text', 'inputmode="numeric" autocomplete="off" dir="ltr"')}
-      ${field('address', t('rAddress'), 'text', 'autocomplete="street-address" dir="ltr"')}
+      ${rep.short ? '' : field('pnr', t('rPnr'), 'text', 'inputmode="numeric" autocomplete="off" dir="ltr"')}
+      ${rep.short ? '' : field('address', t('rAddress'), 'text', 'autocomplete="street-address" dir="ltr"')}
       ${field('phone', t('rPhone'), 'tel', 'autocomplete="tel" dir="ltr"')}
     </section>
     <section class="card"><h2>${t('rLetter')}</h2><p class="small muted" style="margin:-4px 0 8px">${t('rLetterNote')}</p>
-      <textarea class="edit letterout" id="rOut" lang="sv" dir="ltr" spellcheck="false" aria-label="${esc(t('rLetter'))}"></textarea>
+      <textarea class="edit letterout${rep.short ? ' short' : ''}" id="rOut" lang="sv" dir="ltr" spellcheck="false" aria-label="${esc(t('rLetter'))}"></textarea>
       <div class="actions"><button class="btn solid" type="button" id="rCopy">${ICON.copy}${t('rCopy')}</button><button class="btn soft" type="button" id="rShare">${ICON.share}${t('rShare')}</button></div>
-      <div class="tip">${ICON.bulb}<span>${rt(rep.tip ? (rep.tip(r)[L()] || rep.tip(r).en) : t('rKeep'))}</span></div>
+      <div class="tip">${ICON.bulb}<span>${rt(rep.short ? t('rShortTip') : rep.tip ? (rep.tip(r)[L()] || rep.tip(r).en) : t('rKeep'))}</span></div>
       ${rep.tip ? `<p class="small muted" style="margin:8px 0 0">${t('rKeep')}</p>` : ''}
     </section>
   </div>`, '');
@@ -578,7 +622,10 @@ function renderResult() {
   // For an appointment the time to show is the appointment; otherwise the last day.
   const meetKey = r.meeting ? { iso: r.meeting.iso, label: t('yourTime'), time: r.meeting.time } : null;
   const dayKey = r.deadline ? { iso: r.deadline.iso, label: t('lastDay') } : null;
-  const key = (r.type.actions[0] === 'attend' ? meetKey || dayKey : dayKey || meetKey);
+  let key = (r.type.actions[0] === 'attend' ? meetKey || dayKey : dayKey || meetKey);
+  // School message: the first thing coming up, a task with a last day or an event.
+  const nx = r.school?.next;
+  if (nx) key = nx.deadline ? { iso: nx.deadline, label: t('lastDay'), title: schoolLabel(TASKS, nx.id) } : { iso: nx.date, label: schoolLabel(EVENTS, nx.id), time: nx.time?.from || null, title: schoolLabel(EVENTS, nx.id) };
   const phone = phoneFor(r);
 
   // --- the next step: what to do and by when, with the buttons to do it ---
@@ -675,7 +722,7 @@ function renderResult() {
     </section>` : '';
 
   const isSaved = !!current.savedId;
-  const pagesBar = current.text && !current.sample ? `<div class="pagesbar">${ic('page')}<span>${esc(t('pages', current.pages || 1))}</span><button class="btn ghost sm" type="button" id="addPage" aria-expanded="false" aria-controls="addMenu">${ic('plus')}${t('addPage')}</button></div>
+  const pagesBar = current.text && !current.sample && !current.pasted ? `<div class="pagesbar">${ic('page')}<span>${esc(t('pages', current.pages || 1))}</span><button class="btn ghost sm" type="button" id="addPage" aria-expanded="false" aria-controls="addMenu">${ic('plus')}${t('addPage')}</button></div>
       <div class="addmenu" id="addMenu" hidden><button class="btn solid sm" type="button" id="addCam">${ICON.camera}${t('takePhoto')}</button><button class="btn soft sm" type="button" id="addFile">${ICON.image}${t('pickImagesPdf')}</button></div>` : '';
 
   view(`<div style="display:contents">
@@ -689,6 +736,7 @@ function renderResult() {
     ${next}
     ${unknown && !key ? phoneHoursHtml(r) : ''}
     ${enclosureHtml(r)}
+    ${schoolCard(r)}
     ${unknown ? foundHtml(r) : ''}
     <div class="tiles" role="group">
       <button class="tile" type="button" id="spkBtn" aria-pressed="false" ${canSpeak() ? '' : 'hidden'}>${ICON.speak}<span>${t('listen')}</span></button>
@@ -740,6 +788,10 @@ function renderResult() {
     renderResult();
   };
   if (key) $('#calBtn').onclick = () => addToCalendar(r, tt, key);
+  main.querySelectorAll('[data-evcal]').forEach((b) => (b.onclick = () => {
+    const x = r.school.events[+b.dataset.evcal];
+    addToCalendar(r, tt, { iso: x.date, time: x.time?.from || null, title: schoolLabel(EVENTS, x.id) });
+  }));
   $('#spkBtn').onclick = (e) => speak(e.currentTarget);
   $('#saveBtn').onclick = async (e) => {
     const btn = e.currentTarget;
@@ -865,7 +917,7 @@ function addToCalendar(r, tt, key) {
     lines.push(`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${next}`);
   }
   const desc = [tt.what, '', ...tt.todo.map((s, i) => `${i + 1}. ${s}`), '', r.ocr ? `OCR: ${r.ocr}` : '', r.bankgiro ? `Bankgiro: ${r.bankgiro}` : '', r.caseNumber ? `${t('caseNo')}: ${r.caseNumber}` : ''].filter((x, i, a) => x || a[i - 1]).join('\n');
-  lines.push(`SUMMARY:${icsEsc(t('calTitle', tt.title))}`, `DESCRIPTION:${icsEsc(desc)}`);
+  lines.push(`SUMMARY:${icsEsc(key.title ? `${key.title} – ${r.sender?.name || tt.title}` : t('calTitle', tt.title))}`, `DESCRIPTION:${icsEsc(desc)}`);
   if (r.meeting?.place) lines.push(`LOCATION:${icsEsc(r.meeting.place)}`);
   lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${icsEsc(t('reminder'))}`, `TRIGGER:${key.time ? '-PT2H' : '-P2D'}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR');
   const blob = new Blob([lines.join('\r\n')], { type: 'text/calendar;charset=utf-8' });
@@ -1171,6 +1223,7 @@ function route() {
   else if (h === '#/brevkoden') genView();
   else if (h.startsWith('#/kod/')) { const [k, id] = h.slice(6).split('/').map(decodeURIComponent); kodView(k, id); }
   else if (h === '#/resultat') renderResult();
+  else if (h === '#/text') pasteView();
   else if (h.startsWith('#/svar/')) replyView(decodeURIComponent(h.slice(7)));
   else if (h.startsWith('#/sparat/')) {
     const s = saved.find((x) => x.id === decodeURIComponent(h.slice(9)));
@@ -1191,6 +1244,7 @@ const sharedFile = () => window.Capacitor?.Plugins?.SharedFile;
 async function takeShared() {
   try {
     const f = await sharedFile()?.take();
+    if (f && f.text) { if (!prefs.onboarded) { prefs.onboarded = true; savePrefs(); } showResult(f.text, { pasted: true }); return; }
     if (!f || !f.data) return;
     const bin = atob(f.data);
     const bytes = new Uint8Array(bin.length);

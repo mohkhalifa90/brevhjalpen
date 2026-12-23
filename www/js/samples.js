@@ -108,6 +108,28 @@ OCR: 7788 1200 0045 6
 
 Vid försenad betalning tillkommer påminnelseavgift och dröjsmålsränta.`,
   },
+  {
+    id: 'skola', label: { sv: 'Skolan: utflykt', ar: 'المدرسة: رحلة', en: 'School: class trip', fa: 'مدرسه: گردش', ru: 'Школа: экскурсия', uk: 'Школа: екскурсія' },
+    text: (t) => {
+      const trip = plus(t, ((5 - t.getDay() + 7) % 7) + 7); // Friday next week
+      const reply = plus(trip, -2);
+      const dm = (d) => `${d.getDate()}/${d.getMonth() + 1}`;
+      const wd = (d) => ['söndag', 'måndag', 'tisdag', 'onsdag', 'torsdag', 'fredag', 'lördag'][d.getDay()];
+      return `EXEMPEL – PÅHITTAT MEDDELANDE
+Hej alla vårdnadshavare i 2B!
+
+${wd(trip)[0].toUpperCase() + wd(trip).slice(1)} ${dm(trip)} åker vi på utflykt till Djäkneberget. Vi går från skolan kl 8.30 och är tillbaka ca 13.00.
+Barnen behöver ta med:
+- Matsäck och vattenflaska
+- Kläder efter väder, gärna regnkläder och stövlar
+- Sittunderlag
+
+Meddela mentor senast ${wd(reply)} ${dm(reply)} om ditt barn har allergier eller inte kan följa med.
+
+Hälsningar
+Sara, klasslärare 2B`;
+    },
+  },
 ];
 
 for (const [code, pack] of Object.entries({ fa, ru, uk })) for (const sm of SAMPLES) if (pack.samples[sm.id]) sm.label[code] = pack.samples[sm.id];
